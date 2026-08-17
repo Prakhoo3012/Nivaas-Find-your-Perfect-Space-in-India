@@ -37,11 +37,11 @@ const registerProperty = asyncHandler(async (req, res) => {
         amenities,
         rules,
         availability,
-        nearbyPlaces, 
+        nearbyPlaces,
         status,
     } = JSON.parse(req.body.data)
     if(
-        [title,description,pricing.basePrice,location.address,location.city,location.state,location.country,location.pincode].some((field) => field?.trim === "") 
+        [title,description,pricing.basePrice,location.address,location.city,location.state,location.country,location.pincode].some((field) => field?.trim === "")
     ) {
         throw new ApiError(400, "All fields are required")
     }
@@ -89,7 +89,7 @@ const registerProperty = asyncHandler(async (req, res) => {
     const geoData = await geocoder.geocode(fullAddress);
     // console.log("geoDATA: ", geoData);
 
-    
+
     const latitude  = geoData[0]?.latitude;
     const longitude = geoData[0]?.longitude;
     if(!latitude && !longitude) {
@@ -118,7 +118,7 @@ const registerProperty = asyncHandler(async (req, res) => {
     //     smokingAllowed,
     //     alcoholAllowed,
     //     guestsAllowed,
-    //     additionalRules: additionalRules 
+    //     additionalRules: additionalRules
     // }
 
     // availability.isAvailable = (isAvailable === "true")
@@ -136,7 +136,7 @@ const registerProperty = asyncHandler(async (req, res) => {
     }
 
     const uploadedImages = await uploadMultipleOnCloudinary(localImagePaths);
-    // console.log("uploaded Images: ", uploadedImages) 
+    // console.log("uploaded Images: ", uploadedImages)
     if(!uploadedImages || uploadedImages.length === 0) {
         throw new ApiError(400, "Image Files are required")
     }
@@ -191,7 +191,7 @@ const getPropertyById = asyncHandler(async(req, res) => {
 })
 
 const updatePropertyInfo = asyncHandler(async (req, res) => {
-    
+
     const property1 = await Property.findById(req.params.id)
 
     if(!property1) {
@@ -201,8 +201,8 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
     if(!userId) {
         throw new ApiError(400, "User not found")
     }
-    
-    if(property1.owner !== userId) {    
+
+    if(!property1.owner.equals(userId)) {
         throw new ApiError(401, "Unauthorized Access")
     }
 
@@ -215,19 +215,19 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
         propertyType,
         furnishingStatus,
         gender,
-        totalRooms, 
+        totalRooms,
         availableRooms,
-        address, 
-        city, 
+        address,
+        city,
         state,
-        country, 
-        pincode, 
+        country,
+        pincode,
         amenities,
         status
     } = req.body
 
     if(
-        [title,description,address,city,state,country,pincode].some((field) => field?.trim === "") 
+        [title,description,address,city,state,country,pincode].some((field) => field?.trim === "")
     ) {
         throw new ApiError(400, "All fields are required")
     }
@@ -267,7 +267,7 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
     const fullAddress = `${address}, ${city}, ${state}, ${country}`;
     const geoData = await geocoder.geocode(fullAddress);
 
-    
+
     const latitude  = geoData[0].latitude;
     const longitude = geoData[0].longitude;
     if(!latitude && !longitude) {
@@ -297,7 +297,7 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
                 propertyType,
                 furnishingStatus,
                 gender,
-                totalRooms, 
+                totalRooms,
                 availableRooms,
                 location: loc,
                 amenities,
@@ -317,16 +317,19 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
 
 const updatePropertyImages = asyncHandler(async(req, res) => {
     const newImages = req.files?.map((file) => file.path)
-    if(!newImages) {
+    if(!newImages || newImages.length === 0) {
         throw new ApiError(400, "Images are required")
     }
-    var property = await Property.findById(req.params.id)
+  var property = await Property.findById(req.params.id)
+  if (!property) {
+      throw new ApiError(404, "Property not found")
+  }
     const oldImages = property.images
     const deletedImages = await deleteFromCloudinary(oldImages);
     // console.log(deletedImages);
-    
+
     const uploadedImages = await uploadMultipleOnCloudinary(newImages);
-    // console.log("uploaded Images: ", uploadedImages) 
+    // console.log("uploaded Images: ", uploadedImages)
     if(!uploadedImages || uploadedImages.length === 0) {
         throw new ApiError(400, "Image Files are required")
     }

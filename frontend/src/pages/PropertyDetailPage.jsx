@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getListingById } from "../api/listings";
 import { fmt } from "../utils/helpers";
@@ -6,12 +6,81 @@ import { AMENITY_DETAIL_LABELS } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
 
+// ─── helpers ────────────────────────────────────────────────────────────────
+
+function daysBetween(a, b) {
+  if (!a || !b) return 0;
+  const diff = new Date(b) - new Date(a);
+  return diff > 0 ? Math.round(diff / 86400000) : 0;
+}
+
+function calcBooking({
+  basePrice,
+  monthlyPrice,
+  priceType,
+  cleaningFee = 0,
+  totalDays,
+}) {
+  if (!totalDays) return null;
+
+  // Use monthly if:
+  // 1. priceType is per_month (listing is monthly-only), OR
+  // 2. monthlyPrice is set AND stay is 30+ days (auto-switch for nightly listings)
+  const isMonthlyListing = priceType === "per_month";
+  const autoMonthly = !isMonthlyListing && monthlyPrice && totalDays >= 30;
+  const useMonthly = isMonthlyListing || autoMonthly;
+
+  // Which monthly rate to use
+  const mRate = isMonthlyListing ? basePrice : monthlyPrice;
+
+  let subtotal, breakdown;
+
+  if (useMonthly) {
+    const wholeMonths = Math.floor(totalDays / 30);
+    const remDays = totalDays % 30;
+    const monthsPart = wholeMonths * mRate;
+    const remPart = remDays * (mRate / 30);
+    subtotal = monthsPart + remPart;
+
+    breakdown = [
+      wholeMonths > 0 && {
+        label: `${fmt(mRate)} × ${wholeMonths} month${wholeMonths !== 1 ? "s" : ""}`,
+        amount: monthsPart,
+      },
+      remDays > 0 && {
+        label: `${fmt(Math.round(mRate / 30))} × ${remDays} day${remDays !== 1 ? "s" : ""} (pro-rated)`,
+        amount: remPart,
+      },
+    ].filter(Boolean);
+  } else {
+    subtotal = basePrice * totalDays;
+    breakdown = [
+      {
+        label: `${fmt(basePrice)} × ${totalDays} night${totalDays !== 1 ? "s" : ""}`,
+        amount: subtotal,
+      },
+    ];
+  }
+
+  if (cleaningFee > 0) {
+    breakdown.push({ label: "Cleaning fee", amount: cleaningFee });
+  }
+
+  return {
+    breakdown,
+    subtotal,
+    total: subtotal + cleaningFee,
+    usingMonthly: useMonthly,
+  };
+}
+
+// ─── component ──────────────────────────────────────────────────────────────
+
 export default function PropertyDetailPage() {
-  const { id } = useParams(); // /property/:id  ← id comes from URL
+  const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const currDate = new Date()
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -19,41 +88,21 @@ export default function PropertyDetailPage() {
   const [wishlisted, setWishlisted] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [guests, setGuests] = useState(2);
-  const [checkIn, setCheckIn] = useState(currDate);
-  const [checkOut, setCheckOut] = useState(currDate);
+  const [checkIn, setCheckIn] = useState("");
+  const [checkOut, setCheckOut] = useState("");
   const [toasts, setToasts] = useState([]);
   const [booked, setBooked] = useState(false);
   const [booking, setBooking] = useState(false);
-  const [priceType, setPriceType] = useState("per_month");
 
-  const getBookingData = () => {
-    return {
-      propertyId: listing._id,
-      checkIn,
-      checkOut,
-      adults: guests,
-
-      // pricing (optional but recommended)
-      pricePerNight: listing.pricing?.basePrice || 0,
-      nights,
-      baseTotal,
-      cleaningFee: cleanFee,
-      total,
-
-      // optional metadata
-      bookingType: priceType,
-    };
-  };
-
-  // ── Fetch listing by ID from URL ─────────────────────────────
+  // ── fetch listing ──────────────────────────────────────────
   useEffect(() => {
     if (!id) return;
     const fetch = async () => {
       setLoading(true);
       setError(null);
       try {
-        const res = await getListingById(id); // GET /property/:id via axios
-        setListing(res.data.data ?? res.data); // adjust to your API shape
+        const res = await getListingById(id);
+        setListing(res.data.data ?? res.data);
       } catch (err) {
         console.error("Failed to fetch property:", err);
         setError("Property not found or failed to load.");
@@ -64,37 +113,63 @@ export default function PropertyDetailPage() {
     fetch();
   }, [id]);
 
-  // scroll shadow
+  // ── scroll shadow ──────────────────────────────────────────
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 10);
     window.addEventListener("scroll", fn);
     return () => window.removeEventListener("scroll", fn);
   }, []);
 
+  // ── toast helper ───────────────────────────────────────────
   const addToast = (msg, type = "success") => {
     const tid = Date.now();
     setToasts((t) => [...t, { id: tid, msg, type }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== tid)), 4000);
   };
 
+  // ── booking calc ───────────────────────────────────────────
+  const totalDays = daysBetween(checkIn, checkOut);
+
+  const calc = useMemo(() => {
+    if (!listing) return null;
+    return calcBooking({
+      basePrice: listing.pricing?.basePrice || 0,
+      monthlyPrice: listing.pricing?.monthlyPrice || null,
+      priceType: listing.pricing?.priceType || "per_night",
+      cleaningFee: listing.pricing?.cleaningFee || 0,
+      totalDays,
+    });
+  }, [listing, totalDays]);
+
+  // price header label — auto-switches when monthly kicks in
+  const priceHeaderLabel = listing
+    ? listing.pricing?.priceType === "per_month"
+      ? `${fmt(listing.pricing.basePrice)} / month`
+      : calc?.usingMonthly
+        ? `${fmt(listing.pricing.monthlyPrice)} / month`
+        : `${fmt(listing.pricing?.basePrice || 0)} / night`
+    : "";
+
+  // ── book handler ───────────────────────────────────────────
   const handleBook = async () => {
-    if (!checkIn || !checkOut) {
+    if (!checkIn || !checkOut || !calc) {
       addToast("Please select dates ❌");
       return;
     }
-
-    if(!user) {
+    if (!user) {
       navigate("/auth");
       return;
     }
-
     try {
       setBooking(true);
-
-      const bookingData = getBookingData();
-
-      const res = await api.post("booking/create-booking", bookingData);
-
+      await api.post("booking/create-booking", {
+        propertyId: listing._id,
+        checkIn,
+        checkOut,
+        adults: guests,
+        total: calc.total,
+        bookingType: calc.usingMonthly ? "per_month" : "per_night",
+      });
       setBooked(true);
       addToast("Booking request sent! 🎉");
     } catch (err) {
@@ -105,7 +180,7 @@ export default function PropertyDetailPage() {
     }
   };
 
-  // ── Loading state ────────────────────────────────────────────
+  // ── loading ────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="detail-root">
@@ -127,7 +202,7 @@ export default function PropertyDetailPage() {
     );
   }
 
-  // ── Error state ──────────────────────────────────────────────
+  // ── error ──────────────────────────────────────────────────
   if (error || !listing) {
     return (
       <div className="detail-root">
@@ -146,15 +221,6 @@ export default function PropertyDetailPage() {
       </div>
     );
   }
-
-  // ── Booking calc ─────────────────────────────────────────────
-  const nights = Math.max(
-    1,
-    Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000),
-  );
-  const baseTotal = (listing.pricing?.basePrice || 0) * nights;
-  const cleanFee = listing.pricing?.cleaningFee || 0;
-  const total = baseTotal + cleanFee;
 
   return (
     <div className="detail-root">
@@ -221,13 +287,10 @@ export default function PropertyDetailPage() {
         style={{ paddingTop: "1.5rem", marginBottom: "2rem" }}
       >
         <div className="gallery-grid">
-          {/* Main */}
           <div className="gallery-main">
             <img src={listing.images[0].url} className="gallery-img" />
             <button className="gallery-all-btn">Show all photos</button>
           </div>
-
-          {/* Right side images (only 2 needed) */}
           {listing?.images?.slice(1, 3).map((img, i) => (
             <div key={i} className="gallery-thumb">
               <img src={img.url} className="gallery-img" />
@@ -374,15 +437,15 @@ export default function PropertyDetailPage() {
                 <div className="owner-stats">
                   {[
                     {
-                      val: listing.owner?.responseRate || "00:00" + "%",
+                      val: listing.owner?.responseRate || "—",
                       label: "Response rate",
                     },
                     {
-                      val: listing.owner.responseTime || "00:00",
+                      val: listing.owner.responseTime || "—",
                       label: "Response time",
                     },
                     {
-                      val: listing.owner.totalListings || "00:00",
+                      val: listing.owner.totalListings || "—",
                       label: "Listings",
                     },
                   ].map((s, i) => (
@@ -490,6 +553,7 @@ export default function PropertyDetailPage() {
         <div>
           <div className="booking-card">
             {booked ? (
+              /* ── success state ── */
               <div style={{ textAlign: "center", padding: "1.5rem 0" }}>
                 <div
                   style={{
@@ -552,16 +616,22 @@ export default function PropertyDetailPage() {
                 </button>
               </div>
             ) : (
+              /* ── booking form ── */
               <>
+                {/* price header — auto-switches between nightly and monthly */}
                 <div className="booking-price-row">
-                  <span className="booking-price">
-                    {fmt(listing.pricing?.basePrice || 0)}
-                  </span>
-                  <span className="booking-price-period">
-                    /{" "}
-                    {listing.pricing?.priceType?.replace("per_", "") || "night"}
-                  </span>
+                  <span className="booking-price">{priceHeaderLabel}</span>
+                  {calc?.usingMonthly && (
+                    <span
+                      className="booking-price-period"
+                      style={{ fontSize: "0.72rem" }}
+                    >
+                      ({fmt(listing.pricing.basePrice)} / night for short stays)
+                    </span>
+                  )}
                 </div>
+
+                {/* dates */}
                 <div className="booking-dates">
                   <div className="date-row">
                     <div className="date-field">
@@ -582,6 +652,8 @@ export default function PropertyDetailPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* guests */}
                 <div className="guests-field">
                   <div>
                     <div className="guests-field-label">Guests</div>
@@ -609,74 +681,61 @@ export default function PropertyDetailPage() {
                     </button>
                   </div>
                 </div>
-                <div className="guests-field">
-                  <div>
-                    <div className="guests-field-label">Pricing Type: </div>
-                    <div
-                      style={{ fontSize: "0.875rem", color: "var(--charcoal)" }}
-                    >
-                      {priceType.replace("per_", "").toUpperCase()}
+
+                {/* price breakdown — only show when dates selected */}
+                {calc ? (
+                  <div className="price-breakdown">
+                    {calc.breakdown.map((row, i) => (
+                      <div className="breakdown-row" key={i}>
+                        <span>{row.label}</span>
+                        <span>{fmt(row.amount)}</span>
+                      </div>
+                    ))}
+                    <div className="breakdown-row total">
+                      <span>Total</span>
+                      <span>{fmt(calc.total)}</span>
                     </div>
                   </div>
+                ) : (
+                  <p
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--stone)",
+                      textAlign: "center",
+                      padding: "1rem 0",
+                    }}
+                  >
+                    Add dates to see the total price
+                  </p>
+                )}
 
-                  <div className="price-type-options">
-                    <label className="radio-option">
-                      <input
-                        type="radio"
-                        name="priceType"
-                        value="per_night"
-                        checked={priceType === "per_night"}
-                        onChange={(e) => setPriceType(e.target.value)}
-                      />
-                      Per Night
-                    </label>
+                {/* monthly savings badge */}
+                {calc?.usingMonthly && listing.pricing?.basePrice && (
+                  <div
+                    style={{
+                      background: "rgba(94,114,82,0.08)",
+                      border: "1px solid rgba(94,114,82,0.2)",
+                      borderRadius: 8,
+                      padding: "0.5rem 0.75rem",
+                      fontSize: "0.75rem",
+                      color: "var(--sage)",
+                      marginBottom: "0.5rem",
+                    }}
+                  >
+                    Monthly rate applied — you save{" "}
+                    <strong>
+                      {fmt(
+                        listing.pricing.basePrice * totalDays - calc.subtotal,
+                      )}
+                    </strong>{" "}
+                    vs nightly
+                  </div>
+                )}
 
-                    <label className="radio-option">
-                      <input
-                        type="radio"
-                        name="priceType"
-                        value="per_day"
-                        checked={priceType === "per_day"}
-                        onChange={(e) => setPriceType(e.target.value)}
-                      />
-                      Per Day
-                    </label>
-
-                    <label className="radio-option">
-                      <input
-                        type="radio"
-                        name="priceType"
-                        value="per_month"
-                        checked={priceType === "per_month"}
-                        onChange={(e) => setPriceType(e.target.value)}
-                      />
-                      Per Month
-                    </label>
-                  </div>
-                </div>
-                <div className="price-breakdown">
-                  <div className="breakdown-row">
-                    <span>
-                      {fmt(listing.pricing?.basePrice || 0)} × {nights} night
-                      {nights > 1 ? "s" : ""}
-                    </span>
-                    <span>{fmt(baseTotal)}</span>
-                  </div>
-                  {cleanFee > 0 && (
-                    <div className="breakdown-row">
-                      <span>Cleaning fee</span>
-                      <span>{fmt(cleanFee)}</span>
-                    </div>
-                  )}
-                  <div className="breakdown-row total">
-                    <span>Total</span>
-                    <span>{fmt(total)}</span>
-                  </div>
-                </div>
                 <button
                   className="book-btn"
                   onClick={handleBook}
-                  disabled={booking}
+                  disabled={booking || !calc}
                 >
                   {booking ? (
                     <>
@@ -697,6 +756,7 @@ export default function PropertyDetailPage() {
                   )}
                 </button>
                 <p className="book-note">You won't be charged yet</p>
+
                 {listing.pricing?.securityDeposit > 0 && (
                   <div
                     style={{

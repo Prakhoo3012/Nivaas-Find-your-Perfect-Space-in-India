@@ -110,8 +110,9 @@ bookingSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // TTL — aut
 // checkOut must be after checkIn
 bookingSchema.pre("save", function (next) {
   if (this.checkOut <= this.checkIn) {
-    return new Error("Check-out date must be after check-in date");
+    return next(new Error("Check-out date must be after check-in date"));
   }
+  next();
 });
 
 // auto set confirmedAt and completedAt when status changes
@@ -120,6 +121,7 @@ bookingSchema.pre("save", function (next) {
     if (this.status === "confirmed") this.confirmedAt = new Date();
     if (this.status === "completed") this.completedAt = new Date();
   }
+  next();
 });
 
 const Booking = mongoose.model("Booking", bookingSchema);

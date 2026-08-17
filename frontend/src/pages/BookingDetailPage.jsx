@@ -811,6 +811,7 @@ export default function BookingDetailPage() {
   const [review, setReview] = useState({ rating: 5, text: "" });
   const [submittingReview, setSubmittingReview] = useState(false);
   const [toast, setToast] = useState(null);
+  const b = booking;
 
   // ── Fetch ────────────────────────────────────────────────────
   useEffect(() => {
@@ -833,6 +834,27 @@ export default function BookingDetailPage() {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!b) return;
+    if (b.status !== "confirmed" && b.status !== "payment_done") return;
+
+    const now = new Date();
+    const checkOut = new Date(b.checkOut);
+
+    if (now >= checkOut) {
+      // Auto-complete the booking
+      api
+        .patch(`booking/update-status/${b._id}`, { status: "completed" })
+        .then(() => {
+          setBooking((prev) => ({ ...prev, status: "completed" }));
+          showToast("Stay completed. We hope you had a wonderful experience!");
+        })
+        .catch(() => {
+          // Silently fail — backend can handle this via a cron job too
+        });
+    }
+  }, [b?._id, b?.status, b?.checkOut]);
 
   // ── Toast ────────────────────────────────────────────────────
   const showToast = (msg, type = "success") => {
@@ -912,7 +934,7 @@ export default function BookingDetailPage() {
   };
 
   // ── Derived ──────────────────────────────────────────────────
-  const b = booking;
+
   const nights = b ? daysBetween(b.checkIn, b.checkOut) : 0;
   const daysToGo = b
     ? Math.max(0, Math.round((new Date(b.checkIn) - new Date()) / 86400000))
@@ -922,7 +944,8 @@ export default function BookingDetailPage() {
   const canReview = isTenant && b?.status === "completed" && !b?.review;
   const canOwnerAct = isOwner && b?.status === "pending";
   const unitLabel = b?.bookingType?.includes("night") ? "night" : "month";
-  const paymentDone = b?.paymentStatus === "paid" || b?.status === "payment_done";
+  const paymentDone =
+    b?.paymentStatus === "paid" || b?.status === "payment_done";
 
   // ── Timeline ─────────────────────────────────────────────────
   const timeline = b
@@ -953,18 +976,21 @@ export default function BookingDetailPage() {
           label: "Check-in",
           date: fmtDate(b.checkIn),
           done:
-            b.status === "payment_done" ||
-            (["payment_done", "completed"].includes(b.status) &&
-              new Date() > new Date(b.checkIn)),
+            ["payment_done", "completed"].includes(b.status) &&
+            new Date() >= new Date(b.checkIn),
           active:
             b.status === "payment_done" &&
-            new Date().toDateString() === new Date(b.checkIn).toDateString(),
+            new Date() >= new Date(b.checkIn) &&
+            new Date() < new Date(b.checkOut),
         },
         {
           label: "Stay completed",
           date: fmtDate(b.checkOut),
           done: b.status === "completed",
-          active: false,
+          active:
+            b.status === "payment_done" &&
+            new Date() >= new Date(b.checkIn) &&
+            new Date() < new Date(b.checkOut),
         },
       ]
     : [];
@@ -1324,7 +1350,7 @@ export default function BookingDetailPage() {
 
               {/* ── Hero card ─── */}
               <Card delay={0}>
-                {isTenant && b.status === "confirmed" && !paymentDone && (
+                {b.status === "confirmed" && !paymentDone && (
                   <div
                     style={{
                       marginTop: "1rem",

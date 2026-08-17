@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { fmt, fmtDate } from "../../../utils/helpers";
 import { FilterTabs } from "../FilterTabs";
 import { Section } from "../Section";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar } from "../Avatar";
 import { SmBtn } from "../SmBtn";
 import { EmptyState } from "../EmptyState";
@@ -10,11 +10,17 @@ import { StatusPill } from "../StatusPill";
 import api from "../../../api/axiosInstance";
 
 function OwnerBookingsSection({ bookings }) {
+  console.log("Onwer Bookings1: ", bookings);
   const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
   const [localBookings, setLocalBookings] = useState(bookings);
   const [toasts, setToasts] = useState([]);
-
+  
+  useEffect(() => {
+    setLocalBookings(bookings);
+  }, [bookings]);
+  
+  console.log("Onwer Bookings2: ", localBookings);
   const filters = [
     { label: "All", value: "all" },
     { label: "Confirmed", value: "confirmed" },
@@ -47,7 +53,7 @@ function OwnerBookingsSection({ bookings }) {
     try {
       await api.patch(`/booking/update-status/${id}`, { status: "completed" });
       setLocalBookings((prev) =>
-        prev.map((b) => (b._id === id ? { ...b, status: "completed" } : b))
+        prev.map((b) => (b._id === id ? { ...b, status: "completed" } : b)),
       );
       addToast("Booking marked as completed!", "success");
     } catch {
@@ -114,7 +120,9 @@ function OwnerBookingsSection({ bookings }) {
                   🏠 {b.property?.title || "—"}
                 </div>
                 {/* Meta chips */}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div
+                  style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
+                >
                   {[
                     `📅 ${fmtDate(b.checkIn)} → ${fmtDate(b.checkOut)}`,
                     `👤 ${b.guests?.adults ?? 1} guest${(b.guests?.adults ?? 1) > 1 ? "s" : ""}`,
@@ -165,7 +173,9 @@ function OwnerBookingsSection({ bookings }) {
                     justifyContent: "flex-end",
                   }}
                 >
-                  <SmBtn onClick={() => navigate(`/booking/get-booking/${b._id}`)}>
+                  <SmBtn
+                    onClick={() => navigate(`/booking/get-booking/${b._id}`)}
+                  >
                     View
                   </SmBtn>
                   <span
@@ -186,7 +196,13 @@ function OwnerBookingsSection({ bookings }) {
                     - Sirf tab dikhega jab status === "confirmed"
                     - Aur checkout date aa gayi ho (aaj >= checkOut) */}
                 {b.status === "confirmed" && isCheckoutPassed(b.checkOut) && (
-                  <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}>
+                  <div
+                    style={{
+                      marginTop: 6,
+                      display: "flex",
+                      justifyContent: "flex-end",
+                    }}
+                  >
                     <button
                       onClick={() => markCompleted(b._id)}
                       style={{

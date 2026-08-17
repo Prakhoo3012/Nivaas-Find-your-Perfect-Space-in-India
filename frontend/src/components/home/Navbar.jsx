@@ -1,23 +1,20 @@
-import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
 export default function Navbar({ scrolled }) {
   const navigate = useNavigate();
 
-  const {user, logout } = useAuth();
+  const { user, logout } = useAuth();
 
+  const handleLogout = async () => {
+    try {
+      await logout();
 
-const handleLogout = async () => {
-  try {
-    const res = await logout();
-
-    navigate("/");
-  } catch (err) {
-    console.error(err);
-  }
-};
-
+      navigate("/");
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   return (
     <>
@@ -69,7 +66,10 @@ const handleLogout = async () => {
                 List property
               </button>
 
-              <button className="btn-cta" onClick={() => navigate("/user-profile")}>
+              <button
+                className="btn-cta"
+                onClick={() => navigate("/user-profile")}
+              >
                 Profile
               </button>
 

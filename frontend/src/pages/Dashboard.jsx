@@ -18,6 +18,8 @@ import { OwnerRequestsSection } from "../components/Dashboard/OwnerViews/OwnerRe
 import { EmptyState } from "../components/Dashboard/EmptyState";
 import { OwnerBookingsSection } from "../components/Dashboard/OwnerViews/OwnerBookingSection";
 import { RoleBanner } from "../components/Dashboard/RoleBanner";
+import { OwnerBillingSection } from "../components/Dashboard/OwnerViews/OwnerBillingSection";
+import { OwnerEarningsSection } from "../components/Dashboard/OwnerViews/OwnerEarningsSection";
 
 // ─── Shared primitives ────────────────────────────────────────────────────────
 function Icon({ d, size = 16 }) {
@@ -67,7 +69,7 @@ export default function Dashboard() {
   const unread = notifs.filter((n) => n.unread).length;
 
   // ── Nav configs per role ──────────────────────────────────────────────────
-   const tenantNav = [
+  const tenantNav = [
     { id: "overview", label: "Overview", icon: "⊞" },
     { id: "bookings", label: "My Bookings", icon: "📋" },
     { id: "wishlist", label: "Wishlist", icon: "❤️", badge: wishlist.length },
@@ -216,17 +218,11 @@ export default function Dashboard() {
           )}
 
           {!isTenant && activeTab === "earnings" && (
-            <Section title="Earnings">
-              <EmptyState icon="💰" text="Earnings chart coming soon." />
-            </Section>
+            <OwnerEarningsSection
+              bookings={userData?.allBookings ?? []}
+              allRequests={userData?.allReq ?? []}
+            />
           )}
-
-          {!isTenant &&
-            activeTab === "billing" &&
-            (() => {
-              navigate("/billing");
-              return null;
-            })()}
 
           {!isTenant && activeTab === "bookings" && (
             <OwnerBookingsSection bookings={userData?.allBookings ?? []} />
@@ -234,6 +230,10 @@ export default function Dashboard() {
 
           {!isTenant && activeTab === "settings" && (
             <OwnerSettingsTab user={user} />
+          )}
+
+          {!isTenant && activeTab === "billing" && (
+            <OwnerBillingSection allRequests={userData?.allReq ?? []} />
           )}
         </div>
       </div>

@@ -1,8 +1,9 @@
 import { initials } from "../../utils/helpers";
 
-function Avatar({ name, size = 36 }) {
+function Avatar({ name, src, size = 36 }) {
   const cols = ["#C05A28", "#5E7252", "#C8A96E", "#3A5F8B", "#8B4040"];
   const idx = (name || "?").charCodeAt(0) % cols.length;
+
   return (
     <div
       style={{
@@ -20,11 +21,20 @@ function Avatar({ name, size = 36 }) {
         color: cols[idx],
         fontFamily: "Cormorant Garamond, serif",
         letterSpacing: "0.05em",
+        overflow: "hidden",
       }}
     >
-      {initials(name || "?")}
+      {src ? (
+        <img
+          src={src}
+          alt={name || "User avatar"}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        initials(name || "?")
+      )}
     </div>
   );
 }
 
-export {Avatar}
+export { Avatar };

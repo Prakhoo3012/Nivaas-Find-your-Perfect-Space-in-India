@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { CITIES } from "../constants";
 import api from "../api/axiosInstance";
 import PhotoUpload from "./PhotoUpload";
+import CityStateCombobox from "../components/CityStateCombobox";
+import NearbyPlaces from "../components/NearbyPlaces";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -286,32 +288,32 @@ export default function PropertyRegisterPage() {
     return Object.keys(e).length === 0;
   };
 
-  // Existing handlers ke neeche ye add karo
+  // // Existing handlers ke neeche ye add karo
 
-  const addNearbyPlace = () => {
-    setForm((f) => ({
-      ...f,
-      nearbyPlaces: [
-        ...f.nearbyPlaces,
-        { name: "", type: "metro", distanceInKm: "" },
-      ],
-    }));
-  };
+  // const addNearbyPlace = () => {
+  //   setForm((f) => ({
+  //     ...f,
+  //     nearbyPlaces: [
+  //       ...f.nearbyPlaces,
+  //       { name: "", type: "metro", distanceInKm: "" },
+  //     ],
+  //   }));
+  // };
 
-  const updateNearbyPlace = (i, key, val) => {
-    setForm((f) => {
-      const updated = [...f.nearbyPlaces];
-      updated[i] = { ...updated[i], [key]: val };
-      return { ...f, nearbyPlaces: updated };
-    });
-  };
+  // const updateNearbyPlace = (i, key, val) => {
+  //   setForm((f) => {
+  //     const updated = [...f.nearbyPlaces];
+  //     updated[i] = { ...updated[i], [key]: val };
+  //     return { ...f, nearbyPlaces: updated };
+  //   });
+  // };
 
-  const removeNearbyPlace = (i) => {
-    setForm((f) => ({
-      ...f,
-      nearbyPlaces: f.nearbyPlaces.filter((_, idx) => idx !== i),
-    }));
-  };
+  // const removeNearbyPlace = (i) => {
+  //   setForm((f) => ({
+  //     ...f,
+  //     nearbyPlaces: f.nearbyPlaces.filter((_, idx) => idx !== i),
+  //   }));
+  // };
 
   // ── Build schema-aligned payload ─────────────────────────────────
   const buildPayload = () => ({
@@ -595,31 +597,13 @@ export default function PropertyRegisterPage() {
               />
             </Field>
 
-            <div className="reg-grid-2">
-              <Field label="City *" error={errors.city}>
-                <select
-                  className={`reg-input reg-select${errors.city ? " error" : ""}`}
-                  value={form.city}
-                  onChange={(e) => set("city", e.target.value)}
-                >
-                  <option value="">Select city</option>
-                  {CITIES.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                  <option value="Other">Other</option>
-                </select>
-              </Field>
-              <Field label="State">
-                <input
-                  className="reg-input"
-                  placeholder="Rajasthan"
-                  value={form.state}
-                  onChange={(e) => set("state", e.target.value)}
-                />
-              </Field>
-            </div>
+            <CityStateCombobox
+              city={form.city}
+              state={form.state}
+              onCityChange={(v) => set("city", v)}
+              onStateChange={(v) => set("state", v)}
+              cityError={errors.city}
+            />
 
             <div className="reg-grid-2">
               <Field label="Area / locality *" error={errors.address}>
@@ -651,128 +635,13 @@ export default function PropertyRegisterPage() {
             </Field>
 
             {/* Nearby Places */}
-            <div style={{ marginTop: "1.5rem" }}>
-              <div
-                className="reg-section-label"
-                style={{ marginBottom: "0.75rem" }}
-              >
-                Nearby places
-                <span
-                  style={{
-                    fontWeight: 400,
-                    fontSize: "0.75rem",
-                    color: "var(--stone)",
-                    marginLeft: "0.5rem",
-                  }}
-                >
-                  (optional)
-                </span>
-              </div>
-
-              {form.nearbyPlaces.map((place, i) => (
-                <div
-                  key={i}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr auto",
-                    gap: "0.5rem",
-                    marginBottom: "0.6rem",
-                    alignItems: "center",
-                  }}
-                >
-                  <input
-                    className="reg-input"
-                    placeholder="Name e.g. Ajmer Road Metro"
-                    value={place.name}
-                    onChange={(e) =>
-                      updateNearbyPlace(i, "name", e.target.value)
-                    }
-                  />
-                  <select
-                    className="reg-input reg-select"
-                    value={place.type}
-                    onChange={(e) =>
-                      updateNearbyPlace(i, "type", e.target.value)
-                    }
-                  >
-                    {NEARBY_PLACE_TYPES.map((t) => (
-                      <option key={t.v} value={t.v}>
-                        {t.icon} {t.label}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="reg-input-prefix-wrap">
-                    <span className="reg-input-prefix">km</span>
-                    <input
-                      className="reg-input reg-input-prefixed"
-                      type="number"
-                      placeholder="0.5"
-                      step="0.1"
-                      min="0"
-                      value={place.distanceInKm}
-                      onChange={(e) =>
-                        updateNearbyPlace(i, "distanceInKm", e.target.value)
-                      }
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeNearbyPlace(i)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--terracotta)",
-                      fontSize: "1.1rem",
-                      padding: "0 4px",
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-
-              {/* Quick type pills */}
-              {form.nearbyPlaces.length === 0 && (
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "0.5rem",
-                    marginBottom: "0.75rem",
-                  }}
-                >
-                  {NEARBY_PLACE_TYPES.map((t) => (
-                    <button
-                      key={t.v}
-                      type="button"
-                      className="reg-amenity-btn"
-                      onClick={() =>
-                        setForm((f) => ({
-                          ...f,
-                          nearbyPlaces: [
-                            ...f.nearbyPlaces,
-                            { name: t.label, type: t.v, distanceInKm: "" },
-                          ],
-                        }))
-                      }
-                    >
-                      <span className="reg-amenity-icon">{t.icon}</span>
-                      <span className="reg-amenity-label">{t.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="reg-btn-secondary"
-                style={{ fontSize: "0.82rem", padding: "0.4rem 1rem" }}
-                onClick={addNearbyPlace}
-              >
-                + Add nearby place
-              </button>
-            </div>
+            <NearbyPlaces
+              nearbyPlaces={form.nearbyPlaces}
+              setForm={setForm}
+              pincode={form.pincode}
+              address={form.address}
+              city={form.city}
+            />
 
             <div className="reg-grid-3">
               {[

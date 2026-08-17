@@ -1048,9 +1048,9 @@ function SuccessScreen({ invoice, navigate }) {
         </button>
         <button
           className="btn-primary-dash"
-          onClick={() => navigate("/billing")}
+          onClick={() => navigate("/dashboard")}
         >
-          Back to Billing
+          Back to Dashboard
         </button>
       </div>
     </div>

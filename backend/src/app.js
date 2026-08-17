@@ -28,5 +28,6 @@ app.use("/api/properties", propertyRouter)
 app.use("/api/booking", bookingRouter)
 app.use("/api/review", reviewRouter);
 
+app.use(errorHandler);
 
 export { app }

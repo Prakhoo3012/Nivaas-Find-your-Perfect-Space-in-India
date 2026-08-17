@@ -85,7 +85,11 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
         }}
         onClick={() => navigate("/user-profile")}
       >
-        <Avatar name={user.fullName || user.username} size={38} />
+        <Avatar
+          name={user.fullName || user.username}
+          src={user.avatar}
+          size={38}
+        />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
@@ -151,7 +155,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
           return (
             <button
               key={item.id}
-              onClick={() => item.id === "billing" ? navigate("/billing") : setActiveTab(item.id)}
+              onClick={() => setActiveTab(item.id)}
               style={{
                 width: "100%",
                 display: "flex",
@@ -240,4 +244,4 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
   );
 }
 
-export {Sidebar}
+export { Sidebar };

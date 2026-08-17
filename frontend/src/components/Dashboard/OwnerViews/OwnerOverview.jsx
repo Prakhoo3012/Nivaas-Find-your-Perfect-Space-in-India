@@ -5,7 +5,8 @@ import { OwnerListingsSection } from "./OwnerListingSection";
 import { OwnerRequestsSection } from "./OwnerRequestsSection";
 
 function OwnerOverview({ listings, requests, bookings }) {
-  console.log(Object.values(requests || {}))
+  console.log("Onwer Overview1: ",Object.values(requests || {}))
+  console.log("Onwer Overview2: ",bookings);
   const confirmed = Object.values(requests || {}).filter((r) => r.status === "confirmed" || r.status === "payment_done").length;
   const revenue = Object.values(requests || {})
     .filter(b => ["payment_done", "completed"].includes(b.status))
