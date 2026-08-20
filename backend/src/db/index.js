@@ -1,5 +1,6 @@
 import { DB_NAME } from "../constants.js";
 import mongoose from "mongoose";
+// comment Added
 
 export const connectDB = async () => {
     try {
