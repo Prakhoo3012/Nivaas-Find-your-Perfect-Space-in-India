@@ -265,6 +265,7 @@ export default function SubmissionStatus({ status, errorCode, successMessage, fa
 
   // Allow overriding status via location.state (from navigate calls)
   const resolvedStatus = location.state?.status ?? status ?? "success";
+  const isLive = location.state?.live !== false;
   const resolvedError = location.state?.errorCode ?? errorCode;
   const isSuccess = resolvedStatus === "success" || resolvedStatus === 200 || resolvedStatus === true;
 
@@ -310,7 +311,9 @@ export default function SubmissionStatus({ status, errorCode, successMessage, fa
             {successMessage || "Property Registered\nSuccessfully!"}
           </h1>
           <p className="status-desc">
-            Your submission has been received and is being processed.
+            {isLive
+              ? "Your listing is live. Tenants can find it and send you booking requests."
+              : "Your listing is saved. Tenants will see it once you set it to Active."}{" "}
             You'll be redirected to the home page shortly.
           </p>
 

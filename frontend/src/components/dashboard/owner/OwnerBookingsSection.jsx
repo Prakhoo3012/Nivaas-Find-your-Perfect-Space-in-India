@@ -8,12 +8,14 @@ import { SmBtn } from "../SmBtn";
 import { EmptyState } from "../EmptyState";
 import { StatusPill } from "../StatusPill";
 import api from "../../../api/axiosInstance";
+import { useToasts } from "../../../hooks/useToasts";
+import DashboardToasts from "../DashboardToasts";
 
 function OwnerBookingsSection({ bookings }) {
   const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
   const [localBookings, setLocalBookings] = useState(bookings);
-  const [toasts, setToasts] = useState([]);
+  const { toasts, addToast } = useToasts(3000);
   
   useEffect(() => {
     setLocalBookings(bookings);
@@ -32,13 +34,7 @@ function OwnerBookingsSection({ bookings }) {
       ? localBookings
       : localBookings.filter((b) => b.status === filter);
 
-  const addToast = (msg, type = "success") => {
-    const tid = Date.now();
-    setToasts((t) => [...t, { id: tid, msg, type }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== tid)), 3000);
-  };
-
-  // Checkout date aa gayi hai ya nahi — aaj ki date >= checkOut date
+  // Bookings can be completed from the check-out day onwards
   const isCheckoutPassed = (checkOutDate) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -190,9 +186,7 @@ function OwnerBookingsSection({ bookings }) {
                   </span>
                 </div>
 
-                {/* ✅ Mark as Completed button:
-                    - Sirf tab dikhega jab status === "confirmed"
-                    - Aur checkout date aa gayi ho (aaj >= checkOut) */}
+                {/* Shown on active bookings once the check-out day has arrived */}
                 {["confirmed", "payment_done"].includes(b.status) && isCheckoutPassed(b.checkOut) && (
                   <div
                     style={{
@@ -224,40 +218,7 @@ function OwnerBookingsSection({ bookings }) {
       </Section>
 
       {/* Toast notifications */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: "1.5rem",
-          right: "1.5rem",
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          zIndex: 999,
-        }}
-      >
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "0.65rem 1rem",
-              borderRadius: 10,
-              fontSize: "0.82rem",
-              background:
-                t.type === "success"
-                  ? "rgba(78,124,95,0.95)"
-                  : "rgba(139,64,64,0.95)",
-              color: "#fff",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
-              animation: "fadeUp 0.3s ease both",
-            }}
-          >
-            {t.type === "success" ? "✓" : "✕"} {t.msg}
-          </div>
-        ))}
-      </div>
+      <DashboardToasts toasts={toasts} />
     </>
   );
 }

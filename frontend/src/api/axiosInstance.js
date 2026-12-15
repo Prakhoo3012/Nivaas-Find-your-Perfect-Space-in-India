@@ -9,7 +9,7 @@ api.interceptors.request.use((config) => {
   const token = localStorage.getItem("accessToken");
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
-   // ✅ Ye add karo — FormData ke liye Content-Type Axios khud set karega
+  // Axios sets the multipart Content-Type itself for FormData
   if (config.data instanceof FormData) {
     delete config.headers["Content-Type"];
   }

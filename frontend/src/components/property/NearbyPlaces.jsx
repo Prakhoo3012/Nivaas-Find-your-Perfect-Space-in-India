@@ -1,29 +1,5 @@
-// src/components/NearbyPlaces.jsx
 import { useState } from "react";
-
-const NEARBY_PLACE_TYPES = [
-  { v: "metro", icon: "🚇", label: "Metro", osmTag: ["station", "subway"] },
-  { v: "bus_stop", icon: "🚌", label: "Bus Stop", osmTag: ["bus_stop"] },
-  {
-    v: "hospital",
-    icon: "🏥",
-    label: "Hospital",
-    osmTag: ["hospital", "clinic"],
-  },
-  {
-    v: "college",
-    icon: "🎓",
-    label: "College",
-    osmTag: ["college", "university"],
-  },
-  {
-    v: "market",
-    icon: "🛒",
-    label: "Market",
-    osmTag: ["marketplace", "supermarket"],
-  },
-  { v: "restaurant", icon: "🍽️", label: "Restaurant", osmTag: ["restaurant"] },
-];
+import { NEARBY_PLACE_TYPES } from "../../constants/propertyOptions";
 
 // Map OSM amenity/railway tags → our type
 const OSM_TO_TYPE = {

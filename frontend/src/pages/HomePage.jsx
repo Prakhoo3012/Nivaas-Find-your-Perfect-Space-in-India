@@ -6,7 +6,6 @@ import {
   CITIES,
   CITY_ICONS,
   CATEGORIES,
-  AMENITY_LABEL_MAP,
 } from "../constants/index.js";
 import PropertyCard from "../components/home/PropertyCard.jsx";
 import FiltersSidebar from "../components/home/FiltersSidebar.jsx";
@@ -111,7 +110,7 @@ export default function HomePage() {
     page * ITEMS_PER_PAGE,
   );
 
-  // unique cities from real listings — naam, real count, aur icon map se icon
+  // Cities that have listings, with how many each has
   const uniqueCities = Object.values(
     listings.reduce((acc, l) => {
       const city = l.location?.city;
@@ -121,7 +120,7 @@ export default function HomePage() {
       acc[city].count += 1;
       return acc;
     }, {}),
-  ).sort((a, b) => b.count - a.count); // sabse zyada listings wali city pehle
+  ).sort((a, b) => b.count - a.count); // most listings first
   // Every city with a listing can be picked, even one missing from the usual list
   const cityOptions = [...new Set([...CITIES.map((c) => c.name), ...uniqueCities.map((c) => c.name)])].sort();
 

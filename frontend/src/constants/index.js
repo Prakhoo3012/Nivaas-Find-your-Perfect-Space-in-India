@@ -1,5 +1,5 @@
 // ─── Cities ────────────────────────────────────────────
-// Sirf dropdown options ke liye — icons/counts ab listings se dynamically aate hain
+// For the dropdowns. The home page counts cities from the listings themselves.
 export const CITIES = [
   { name: "Jaipur" },
   { name: "Delhi" },
@@ -15,10 +15,10 @@ export const CITIES = [
   { name: "Ahmedabad" },
   { name: "Chandigarh" },
   { name: "Lucknow" },
-  {name: "Indore"}
+  { name: "Indore" },
 ];
 
-// City ke naam se icon map — ek jagah define, har jagah use
+// Icon shown for each city
 export const CITY_ICONS = {
   Jaipur: "🏯",
   Delhi: "🌆",

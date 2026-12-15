@@ -8,6 +8,8 @@ import { useAuth } from "../context/AuthContext";
 import PhotoGallery from "../components/property/PhotoGallery";
 import { checkStay, stayLabel } from "../utils/stay";
 import { comingSoon } from "../utils/comingSoon";
+import { useToasts } from "../hooks/useToasts";
+import ToastList from "../components/common/ToastList";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -89,7 +91,7 @@ export default function PropertyDetailPage() {
   const [guests, setGuests] = useState(2);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
-  const [toasts, setToasts] = useState([]);
+  const { toasts, addToast } = useToasts(4000);
   const [booked, setBooked] = useState(false);
   const [booking, setBooking] = useState(false);
 
@@ -118,13 +120,6 @@ export default function PropertyDetailPage() {
     window.addEventListener("scroll", fn);
     return () => window.removeEventListener("scroll", fn);
   }, []);
-
-  // ── toast helper ───────────────────────────────────────────
-  const addToast = (msg, type = "success") => {
-    const tid = Date.now();
-    setToasts((t) => [...t, { id: tid, msg, type }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== tid)), 4000);
-  };
 
   // ── booking calc ───────────────────────────────────────────
   const totalDays = daysBetween(checkIn, checkOut);
@@ -795,23 +790,7 @@ export default function PropertyDetailPage() {
       )}
 
       {/* ── Toasts ───────────────────────────────────────────── */}
-      <div className="detail-toast-wrap">
-        {toasts.map((t) => (
-          <div key={t.id} className={`detail-toast ${t.type}`}>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            {t.msg}
-          </div>
-        ))}
-      </div>
+      <ToastList toasts={toasts} />
     </div>
   );
 }
