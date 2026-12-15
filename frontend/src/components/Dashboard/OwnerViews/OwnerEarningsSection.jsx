@@ -36,13 +36,14 @@ function fmtDate(d) {
 
 function getAmount(b) {
   return (
-    b.totalAmount ?? b.total ?? b.amount ?? b.price ?? b.listing?.price ?? 0
+    b.priceBreakdown?.totalAmount ?? b.totalAmount ?? b.total ?? b.amount ?? b.price ?? b.listing?.price ?? 0
   );
 }
 
 function statusColor(status) {
   const map = {
     confirmed: "#4ade80",
+    payment_done: "#2dd4bf",
     completed: "#22c55e",
     cancelled: "#f87171",
     pending: "#fbbf24",
@@ -65,7 +66,7 @@ function buildChartData(bookings) {
   });
   bookings
     .filter((b) =>
-      ["confirmed", "completed"].includes((b.status || "").toLowerCase()),
+      ["confirmed", "payment_done", "completed"].includes((b.status || "").toLowerCase()),
     )
     .forEach((b) => {
       const d = new Date(b.createdAt ?? b.checkIn ?? b.startDate ?? 0);
@@ -257,14 +258,16 @@ function BarChart({ data }) {
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export function OwnerEarningsSection({ bookings = [], allRequests = [] }) {
+export function OwnerEarningsSection({ allRequests = [] }) {
+  // Guests' bookings of this owner's properties, not the owner's own trips
+  const bookings = allRequests;
   const [filter, setFilter] = useState("thisMonth");
   const { start, end } = getRange(filter);
 
   const earned = useMemo(
     () =>
       bookings.filter((b) =>
-        ["confirmed", "completed"].includes((b.status || "").toLowerCase()),
+        ["confirmed", "payment_done", "completed"].includes((b.status || "").toLowerCase()),
       ),
     [bookings],
   );
@@ -282,7 +285,7 @@ export function OwnerEarningsSection({ bookings = [], allRequests = [] }) {
   const allTimeTotal = earned.reduce((s, b) => s + getAmount(b), 0);
   const pendingPayout = allRequests
     .filter((r) => (r.status || "").toLowerCase() === "pending")
-    .reduce((s, r) => s + (r.amount ?? r.totalAmount ?? 0), 0);
+    .reduce((s, r) => s + getAmount(r), 0);
   const avgBooking = filtered.length > 0 ? totalEarned / filtered.length : 0;
   const chartData = buildChartData(bookings);
 
@@ -549,7 +552,7 @@ export function OwnerEarningsSection({ bookings = [], allRequests = [] }) {
                   const amount = getAmount(b);
                   const status = b.status ?? "—";
                   const listingName =
-                    b.listing?.title ?? b.listingTitle ?? b.propertyName ?? "—";
+                    b.property?.title ?? b.listing?.title ?? b.listingTitle ?? b.propertyName ?? "—";
                   const tenantName = b.tenant?.fullName ?? "—";
                   const date = b.createdAt ?? b.checkIn ?? b.startDate;
                   const checkIn = b.checkIn ?? b.startDate;

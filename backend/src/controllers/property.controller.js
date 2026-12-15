@@ -1,5 +1,6 @@
-import { AMENITIES, AVAILABILITY_STATUS, FURNISHING_STATUS, GENDER, PRICE_TYPE, PROPERTY_TYPE } from "../constants.js";
+import { AMENITIES, AVAILABILITY_STATUS, FURNISHING_STATUS, GENDER, PRICE_TYPE, PROPERTY_TYPE, PUBLIC_USER_FIELDS } from "../constants.js";
 import  Property  from "../models/property.model.js";
+import Review from "../models/review.model.js";
 import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js"
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -7,140 +8,86 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { uploadMultipleOnCloudinary } from "../utils/clodinaryMultipleFiles.js";
 import { deleteFromCloudinary } from "../utils/cloudinaryDeleteM_Files.js";
 import geocoder from "../utils/geocoder.js";
+import { toReviewJSON } from "./review.controller.js";
+
+const isBlank = (value) => value === undefined || value === null || String(value).trim() === "";
+
+const validateProperty = ({ title, description, pricing, propertyType, furnishingStatus, gender, location, amenities, status }) => {
+    const required = [
+        title, description, pricing?.basePrice,
+        location?.address, location?.city, location?.state, location?.country, location?.pincode,
+    ];
+    if (required.some(isBlank)) {
+        throw new ApiError(400, "Title, description, price, address, city, state, country and pincode are required")
+    }
+
+    const enums = [
+        ["Price Type", pricing.priceType, PRICE_TYPE],
+        ["Property Type", propertyType, PROPERTY_TYPE],
+        ["Furnishing Status", furnishingStatus, FURNISHING_STATUS],
+        ["Gender", gender, GENDER],
+        ["Status", status, AVAILABILITY_STATUS],
+    ];
+    for (const [label, value, allowed] of enums) {
+        if (value && !allowed.includes(value)) {
+            throw new ApiError(400, `Invalid ${label}. Allowed values: ${allowed.join(", ")}`)
+        }
+    }
+
+    const invalidAmenities = (amenities ?? []).filter((a) => !AMENITIES.includes(a));
+    if (invalidAmenities.length > 0) {
+        throw new ApiError(400, `Invalid amenities: ${invalidAmenities.join(", ")}`)
+    }
+}
+
+// Small localities are often missing from OpenStreetMap, so fall back to the city
+const geocodeLocation = async ({ address, city, state, country }) => {
+    for (const query of [[address, city, state, country], [city, state, country]]) {
+        const [match] = await geocoder.geocode(query.join(", "));
+        if (match) {
+            // GeoJSON order is [longitude, latitude]
+            return { type: "Point", coordinates: [match.longitude, match.latitude] };
+        }
+    }
+    throw new ApiError(400, "Location not found")
+}
+
+const pickLocation = ({ address, city, state, country, pincode, landmark }) => ({ address, city, state, country, pincode, landmark })
+
+const getOwnedProperty = async (id, userId) => {
+    const property = await Property.findById(id);
+    if (!property) {
+        throw new ApiError(404, "Property not found")
+    }
+    if (!property.owner.equals(userId)) {
+        throw new ApiError(403, "You can only edit your own properties")
+    }
+    return property;
+}
 
 const registerProperty = asyncHandler(async (req, res) => {
-    // console.log("req.files →", req.files);
-    // console.log("req.body  →", req.body);
-    const {username} = req.user
-    if(!username) {
-        throw new ApiError(400, "Invalid User")
+    let data;
+    try {
+        data = JSON.parse(req.body.data);
+    } catch {
+        throw new ApiError(400, "Invalid property data")
     }
 
-    const user = await User.findByIdAndUpdate(
-        req.user._id,
-        {
-            $set: {
-                role: "owner",
-            }
-        }
-    )
+    validateProperty(data ?? {});
 
-    var {
-        title,
-        description,
-        pricing,
-        propertyType,
-        furnishingStatus,
-        gender,
-        roomInfo,
-        location,
-        amenities,
-        rules,
-        availability,
-        nearbyPlaces,
-        status,
-    } = JSON.parse(req.body.data)
-    if(
-        [title,description,pricing.basePrice,location.address,location.city,location.state,location.country,location.pincode].some((field) => field?.trim === "")
-    ) {
-        throw new ApiError(400, "All fields are required")
-    }
-    console.log(`Title: ${title} type: ${typeof(title)}`);
-    // console.log(`City: ${location.city}`);
-
-    if(pricing.priceType && !PRICE_TYPE.includes(pricing.priceType)) {
-        throw new ApiError(400, `Invalid Price Type. Allowed values: ${PRICE_TYPE.join(", ")}`)
-    }
-
-    if(propertyType && !PROPERTY_TYPE.includes(propertyType)) {
-        throw new ApiError(400, `Invalid Property Type. Allowed values: ${PROPERTY_TYPE.join(", ")}`)
-    }
-
-    if(furnishingStatus && !FURNISHING_STATUS.includes(furnishingStatus)) {
-        throw new ApiError(400, `Invalid Furnishing Status. Allowed values: ${FURNISHING_STATUS.join(", ")}`)
-    }
-
-    if(gender && !GENDER.includes(gender)) {
-        throw new ApiError(400, `Invalid Gender. Allowed values: ${GENDER.join(", ")}`)
-    }
-
-    // if(status && !AVAILABILITY_STATUS.includes(status)) {
-    //     throw new ApiError(400, `Invalid Status. Allowed values: ${STATUS.join(", ")}`)
-    // }
-
-    // amenities
-    if (typeof amenities === "string") {
-        amenities = JSON.parse(amenities);
-    }
-    const invalidAmenities = amenities?.filter(
-        (a) => !AMENITIES.includes(a)
-    );
-    if(invalidAmenities > 0) {
-        throw new ApiError(400, "Amenities are missing");
-    }
-
-    // Near By Places
-    if (nearbyPlaces && typeof nearbyPlaces === "string") {
-        nearbyPlaces = JSON.parse(nearbyPlaces);
-    }
-
-
-    const fullAddress = `${location.address},${location.city}, ${location.state}, ${location.country}`;
-    const geoData = await geocoder.geocode(fullAddress);
-    // console.log("geoDATA: ", geoData);
-
-
-    const latitude  = geoData[0]?.latitude;
-    const longitude = geoData[0]?.longitude;
-    if(!latitude && !longitude) {
-        throw new ApiError(400, "Location not found")
-    }
-
-    const loc = {
-        address: location.address,
-        city: location.city,
-        state: location.state,
-        country: location.country,
-        pincode: location.pincode,
-        landmark: location.landmark,
-        coordinates: {
-            type: "Point",
-            coordinates: [latitude, longitude]
-        }
-    }
-
-    // rules.petsAllowed = (petsAllowed === "true")
-    // rules.smokingAllowed = (smokingAllowed === "true")
-    // rules.alcoholAllowed = (alcoholAllowed === "true")
-    // rules.guestsAllowed = (guestsAllowed === "true")
-    // const rules = {
-    //     petsAllowed,
-    //     smokingAllowed,
-    //     alcoholAllowed,
-    //     guestsAllowed,
-    //     additionalRules: additionalRules
-    // }
-
-    // availability.isAvailable = (isAvailable === "true")
-    // const availablity = {
-    //     isAvailable,
-    //     availableFrom,
-    //     minimumStay,
-    //     maximumStay
-    // }
-
-    // IMAGES
-    const localImagePaths = req.files?.map(file => file.path);
-    if(!localImagePaths) {
+    const localImagePaths = (req.files ?? []).map((file) => file.path);
+    if (localImagePaths.length === 0) {
         throw new ApiError(400, "Images are required")
     }
 
+    const coordinates = await geocodeLocation(data.location);
+
     const uploadedImages = await uploadMultipleOnCloudinary(localImagePaths);
-    // console.log("uploaded Images: ", uploadedImages)
-    if(!uploadedImages || uploadedImages.length === 0) {
-        throw new ApiError(400, "Image Files are required")
+    if (uploadedImages.length === 0) {
+        throw new ApiError(502, "Image upload failed, please try again")
     }
 
+    const { title, description, pricing, propertyType, furnishingStatus, gender, roomInfo, amenities, rules, nearbyPlaces, availability, status } = data;
     const property = await Property.create({
         title,
         description,
@@ -149,166 +96,69 @@ const registerProperty = asyncHandler(async (req, res) => {
         furnishingStatus,
         gender,
         roomInfo,
-        location: loc,
+        location: { ...pickLocation(data.location), coordinates },
         amenities,
         rules,
         nearbyPlaces,
         availability,
         images: uploadedImages,
-        amenities,
         status,
         owner: req.user._id
     })
 
-    const createdProperty = await Property.findById(property._id)
-    console.log(`Created: ${createdProperty}`)
-    if(!createdProperty) {
-        throw new ApiError(500, "Something bad happened")
+    // Listing a property makes a tenant an owner
+    if (req.user.role === "tenant") {
+        await User.findByIdAndUpdate(req.user._id, { $set: { role: "owner" } });
     }
 
+    // The frontend checks for statusCode 200 in the body
     return res.status(201).json(
-        new ApiResponse(200, createdProperty, "Property Registered !!")
+        new ApiResponse(200, property, "Property Registered !!")
     )
 })
 
 const getAllProperties = asyncHandler(async (req, res) => {
-    const properties = await Property.find().sort({ createdAt: -1 }); // Newest to oldest
+    // Inactive, rented and deleted listings stay hidden from tenants
+    const properties = await Property.find({ status: "active" }).sort({ createdAt: -1 }); // Newest to oldest
 
-    return res.status(201).json(new ApiResponse(200, properties, "Fetched all properties"));
+    return res.status(200).json(new ApiResponse(200, properties, "Fetched all properties"));
 })
 
 const getPropertyById = asyncHandler(async(req, res) => {
-    // console.log(req.params.id)
-    const property = await Property.findById(req.params.id).populate("owner")
+    const property = await Property.findById(req.params.id).populate("owner", PUBLIC_USER_FIELDS)
 
     if(!property) {
-        throw new ApiError(400, "Property not found")
+        throw new ApiError(404, "Property not found")
     }
 
+    const reviews = await Review.find({ property: property._id, status: "active" })
+        .sort({ createdAt: -1 })
+        .populate("tenant", "fullName avatar");
+
     return res.status(200).json(
-        new ApiResponse(200, property, "Property Found")
+        new ApiResponse(200, { ...property.toJSON(), reviews: reviews.map(toReviewJSON) }, "Property Found")
     )
 })
 
 const updatePropertyInfo = asyncHandler(async (req, res) => {
+    const property = await getOwnedProperty(req.params.id, req.user._id);
+    const data = req.body ?? {};
 
-    const property1 = await Property.findById(req.params.id)
+    validateProperty(data);
 
-    if(!property1) {
-        throw new ApiError(400, "Property not found")
+    const location = pickLocation(data.location);
+    const moved = ["address", "city", "state", "country"].some((key) => location[key] !== property.location[key]);
+    const coordinates = moved
+        ? await geocodeLocation(location)
+        : property.toObject().location.coordinates;
+
+    const editable = ["title", "description", "pricing", "propertyType", "furnishingStatus", "gender", "roomInfo", "amenities", "rules", "availability", "nearbyPlaces", "status"];
+    for (const field of editable) {
+        if (data[field] !== undefined) property[field] = data[field];
     }
-    const userId = req.user._id
-    if(!userId) {
-        throw new ApiError(400, "User not found")
-    }
+    property.location = { ...location, coordinates };
 
-    if(!property1.owner.equals(userId)) {
-        throw new ApiError(401, "Unauthorized Access")
-    }
-
-
-    var {
-        title,
-        description,
-        price,
-        priceType,
-        propertyType,
-        furnishingStatus,
-        gender,
-        totalRooms,
-        availableRooms,
-        address,
-        city,
-        state,
-        country,
-        pincode,
-        amenities,
-        status
-    } = req.body
-
-    if(
-        [title,description,address,city,state,country,pincode].some((field) => field?.trim === "")
-    ) {
-        throw new ApiError(400, "All fields are required")
-    }
-
-    if(priceType && !PRICE_TYPE.includes(priceType)) {
-        throw new ApiError(400, `Invalid Price Type. Allowed values: ${PRICE_TYPE.join(", ")}`)
-    }
-
-    if(propertyType && !PROPERTY_TYPE.includes(propertyType)) {
-        throw new ApiError(400, `Invalid Property Type. Allowed values: ${PROPERTY_TYPE.join(", ")}`)
-    }
-
-    if(furnishingStatus && !FURNISHING_STATUS.includes(furnishingStatus)) {
-        throw new ApiError(400, `Invalid Furnishing Status. Allowed values: ${FURNISHING_STATUS.join(", ")}`)
-    }
-
-    if(gender && !GENDER.includes(gender)) {
-        throw new ApiError(400, `Invalid Gender. Allowed values: ${GENDER.join(", ")}`)
-    }
-
-    if(status && !AVAILABILITY_STATUS.includes(status)) {
-        throw new ApiError(400, `Invalid Status. Allowed values: ${STATUS.join(", ")}`)
-    }
-
-    // amenities
-    if (amenities && typeof amenities === "string") {
-        amenities = JSON.parse(amenities);
-    }
-    const invalidAmenities = amenities?.filter(
-        (a) => !AMENITIES.includes(a)
-    );
-    if(invalidAmenities > 0) {
-        throw new ApiError(400, "Amenities are missing");
-    }
-
-    // console.log("geoDATA: ", geoData);
-    const fullAddress = `${address}, ${city}, ${state}, ${country}`;
-    const geoData = await geocoder.geocode(fullAddress);
-
-
-    const latitude  = geoData[0].latitude;
-    const longitude = geoData[0].longitude;
-    if(!latitude && !longitude) {
-        throw new ApiError(400, "Location not found")
-    }
-
-    const loc = {
-        address: address,
-        city:city,
-        state: state,
-        country: country,
-        pincode: pincode,
-        coordinates: {
-            type: "Point",
-            coordinates: [latitude, longitude]
-        }
-    }
-
-    const property = await Property.findByIdAndUpdate(
-        req.params?.id,
-        {
-            $set: {
-                title,
-                description,
-                price,
-                priceType,
-                propertyType,
-                furnishingStatus,
-                gender,
-                totalRooms,
-                availableRooms,
-                location: loc,
-                amenities,
-                status,
-                owner: req.user._id,
-            }
-        },
-        {
-            new : true
-        }
-    )
+    await property.save();
 
     return res
     .status(200)
@@ -316,35 +166,24 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
 })
 
 const updatePropertyImages = asyncHandler(async(req, res) => {
-    const newImages = req.files?.map((file) => file.path)
-    if(!newImages || newImages.length === 0) {
+    const property = await getOwnedProperty(req.params.id, req.user._id);
+
+    const newImages = (req.files ?? []).map((file) => file.path)
+    if(newImages.length === 0) {
         throw new ApiError(400, "Images are required")
     }
-  var property = await Property.findById(req.params.id)
-  if (!property) {
-      throw new ApiError(404, "Property not found")
-  }
-    const oldImages = property.images
-    const deletedImages = await deleteFromCloudinary(oldImages);
-    // console.log(deletedImages);
 
+    // Upload first, so a failed upload never leaves the listing without photos
     const uploadedImages = await uploadMultipleOnCloudinary(newImages);
-    // console.log("uploaded Images: ", uploadedImages)
-    if(!uploadedImages || uploadedImages.length === 0) {
-        throw new ApiError(400, "Image Files are required")
+    if(uploadedImages.length === 0) {
+        throw new ApiError(502, "Image upload failed, please try again")
     }
 
-    property = await Property.findByIdAndUpdate(
-        property._id,
-        {
-            $set: {
-                images: uploadedImages,
-            }
-        },
-        {
-            new: true
-        }
-    )
+    const oldImages = property.toObject().images;
+    property.images = uploadedImages;
+    await property.save();
+    await deleteFromCloudinary(oldImages);
+
     return res
     .status(200)
     .json(new ApiResponse(200, property, "Images are uploaded Successfully"))
@@ -352,9 +191,6 @@ const updatePropertyImages = asyncHandler(async(req, res) => {
 
 const getMyListings = asyncHandler(async(req, res) => {
     const myListings = await Property.find({owner: req.user._id}).sort({createdAt: -1})
-    if(!myListings) {
-        throw new ApiError(404, "No Property Registered by you")
-    }
 
     return res
     .status(200)

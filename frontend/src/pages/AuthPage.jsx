@@ -3,9 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axiosInstance";
 
-// username: prakhoo email: prakhar@nivaas.com password: 1234567890
-// username: manjo email: manoj@nivaas.com password: 123456789
-
 function EyeIcon({ open }) {
   return open ? (
     <svg
@@ -68,19 +65,19 @@ function LoginForm() {
   };
 
   const handleApiError = (err) => {
-    if (!err.response) return addToast("Server not reachable 🚫");
+    if (!err.response) return addToast("Server not reachable 🚫", "error");
 
     switch (err.response.status) {
       case 400:
-        return addToast("Invalid input ❌");
+        return addToast(err.response.data?.message || "Invalid input ❌", "error");
       case 401:
-        return addToast("Invalid credentials ❌");
+        return addToast("Invalid credentials ❌", "error");
       case 404:
-        return addToast("API not found ❌");
+        return addToast("API not found ❌", "error");
       case 500:
-        return addToast("Server error ⚠️");
+        return addToast("Server error ⚠️", "error");
       default:
-        return addToast(err.response.data?.message || "Error ❌");
+        return addToast(err.response.data?.message || "Error ❌", "error");
     }
   };
 
@@ -108,10 +105,8 @@ function LoginForm() {
       setErrors({});
       setLoading(true);
 
-      // login() handles token storage; returns the userData object
-      const userData = await login(form);
-
-      // Redirect based on role
+      // login() handles token storage
+      await login(form);
       navigate("/smart-dashboard");
     } catch (err) {
       handleApiError(err);
@@ -205,7 +200,6 @@ function LoginForm() {
 }
 
 function RegisterForm() {
-  const navigate = useNavigate();
   const [form, setFormV] = useState({
     fullName: "",
     username: "",
@@ -242,7 +236,7 @@ function RegisterForm() {
 
     switch (err.response.status) {
       case 400:
-        return addToast("Invalid input ❌", "error");
+        return addToast(err.response.data?.message || "Invalid input ❌", "error");
       case 409:
         return addToast("Email or username already exists ❌", "error");
       case 404:

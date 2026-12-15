@@ -265,7 +265,7 @@ export default function PropertyEditPage() {
                               })),
           status:             p.status || "active",
         });
-      } catch (err) {
+      } catch {
         addToast("Failed to load listing. Please go back.", "error");
       } finally {
         setFetching(false);
@@ -311,6 +311,9 @@ export default function PropertyEditPage() {
     if (!form.city)      e.city     = "City is required";
     if (!form.address)   e.address  = "Area / locality is required";
     if (!form.basePrice) e.basePrice= "Price is required";
+    if (!form.description.trim()) e.description = "Description is required";
+    if (!form.state) e.state = "State is required";
+    if (!/^\d{6}$/.test(form.pincode)) e.pincode = "Enter a 6-digit pincode";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -383,7 +386,7 @@ export default function PropertyEditPage() {
     }
     setSaving(true);
     try {
-      await api.patch(`/properties/update-property/${id}`, buildPayload());
+      await api.patch(`/properties/update-property-info/${id}`, buildPayload());
       addToast("Listing updated successfully! ✓");
       setTimeout(() => navigate("/smart-dashboard"), 1500);
     } catch (err) {
@@ -475,7 +478,7 @@ export default function PropertyEditPage() {
               />
             </Field>
 
-            <Field label="Description" full>
+            <Field label="Description *" error={errors.description} full>
               <textarea
                 className="reg-input reg-textarea"
                 placeholder="Describe your space…"
@@ -496,7 +499,7 @@ export default function PropertyEditPage() {
                   <option value="Other">Other</option>
                 </select>
               </Field>
-              <Field label="State">
+              <Field label="State *" error={errors.state}>
                 <input className="reg-input" placeholder="Rajasthan" value={form.state} onChange={(e) => set("state", e.target.value)} />
               </Field>
             </div>
@@ -510,7 +513,7 @@ export default function PropertyEditPage() {
                   onChange={(e) => set("address", e.target.value)}
                 />
               </Field>
-              <Field label="Pincode">
+              <Field label="Pincode *" error={errors.pincode}>
                 <input className="reg-input" placeholder="302001" value={form.pincode} onChange={(e) => set("pincode", e.target.value)} maxLength={6} />
               </Field>
             </div>

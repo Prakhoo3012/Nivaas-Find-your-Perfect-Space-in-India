@@ -10,7 +10,6 @@ import { StatusPill } from "../StatusPill";
 import api from "../../../api/axiosInstance";
 
 function OwnerBookingsSection({ bookings }) {
-  console.log("Onwer Bookings1: ", bookings);
   const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
   const [localBookings, setLocalBookings] = useState(bookings);
@@ -20,7 +19,6 @@ function OwnerBookingsSection({ bookings }) {
     setLocalBookings(bookings);
   }, [bookings]);
   
-  console.log("Onwer Bookings2: ", localBookings);
   const filters = [
     { label: "All", value: "all" },
     { label: "Confirmed", value: "confirmed" },
@@ -195,7 +193,7 @@ function OwnerBookingsSection({ bookings }) {
                 {/* ✅ Mark as Completed button:
                     - Sirf tab dikhega jab status === "confirmed"
                     - Aur checkout date aa gayi ho (aaj >= checkOut) */}
-                {b.status === "confirmed" && isCheckoutPassed(b.checkOut) && (
+                {["confirmed", "payment_done"].includes(b.status) && isCheckoutPassed(b.checkOut) && (
                   <div
                     style={{
                       marginTop: 6,

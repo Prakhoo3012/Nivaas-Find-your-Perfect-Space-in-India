@@ -1,12 +1,7 @@
-import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { fmt } from "../utils/helpers";
 import api from "../api/axiosInstance";
-
-// ─── Utility ──────────────────────────────────────────────────────────────────
-function cx(...classes) {
-  return classes.filter(Boolean).join(" ");
-}
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function useToast() {
@@ -129,8 +124,7 @@ function StepBar({ step }) {
 
 // ─── Order Summary Card ────────────────────────────────────────────────────────
 function OrderSummary({ invoice }) {
-  const gst = Math.round(invoice.amount * 0.09);
-  const total = invoice.amount + gst * 2;
+  const total = invoice.amount;
 
   return (
     <div
@@ -235,8 +229,6 @@ function OrderSummary({ invoice }) {
       <div style={{ padding: "1.25rem 1.5rem" }}>
         {[
           { label: `Rent — ${invoice.period}`, val: fmt(invoice.amount) },
-          { label: "CGST (9%)", val: fmt(gst) },
-          { label: "SGST (9%)", val: fmt(gst) },
         ].map((row) => (
           <div
             key={row.label}
@@ -353,7 +345,7 @@ function OrderSummary({ invoice }) {
 
 // ─── UPI Section ──────────────────────────────────────────────────────────────
 function UpiSection({ upiId, setUpiId, onPay, loading }) {
-  const valid = /^[\w.\-]+@[\w]+$/.test(upiId);
+  const valid = /^[\w.-]+@[\w]+$/.test(upiId);
   return (
     <div>
       <p
@@ -871,16 +863,8 @@ function WalletSection({ wallet, setWallet, onPay, loading }) {
 
 // ─── Success Screen ────────────────────────────────────────────────────────────
 function SuccessScreen({ invoice, navigate }) {
-  const gst = Math.round(invoice.amount * 0.09);
-  const total = invoice.amount + gst * 2;
-  const txnId = `TXN${Date.now().toString().slice(-10)}`;
-
-  useEffect(() => {
-    const confetti = () => {
-      // simple CSS-only burst via multiple box-shadows
-    };
-    confetti();
-  }, []);
+  const total = invoice.amount;
+  const [txnId] = useState(() => `TXN${Date.now().toString().slice(-10)}`);
 
   return (
     <div
@@ -1063,16 +1047,8 @@ export default function PaymentPage() {
   const location = useLocation();
   const { toasts, add: addToast } = useToast();
 
-  // The invoice can be passed via router state, or we use a fallback mock
-  const invoice = location.state?.invoice ?? {
-    id: "INV-003",
-    tenant: "Rahul Mehta",
-    property: "Heritage Haveli Suite",
-    amount: 13500,
-    dueDate: "2025-07-20",
-    status: "overdue",
-    period: "Jul 2025",
-  };
+  // Set by the "Pay Now" buttons; missing when the URL is opened directly
+  const invoice = location.state?.invoice;
 
   const [step, setStep] = useState(1); // 1=Review, 2=Payment, 3=Confirm
   const [method, setMethod] = useState("upi");
@@ -1092,28 +1068,25 @@ export default function PaymentPage() {
   // Wallet
   const [wallet, setWallet] = useState("");
 
+  if (!invoice?.bookingId) return <Navigate to="/smart-dashboard" replace />;
+
   const simulatePay = async () => {
     setLoading(true);
     try {
-      // Simulate payment processing
+      // TODO: simulated — no money moves. Replace with a real gateway (e.g. Razorpay).
       await new Promise((resolve) => setTimeout(resolve, 2000));
 
-      // Hit update-status API if bookingId exists
-      if (invoice.bookingId) {
-        await api.patch(`booking/update-status/${invoice.bookingId}`, {
-          status: "payment_done", // booking confirmed rehe
-          paymentStatus: "paid", // payment mark as paid
-        });
-      }
+      await api.patch(`booking/update-status/${invoice.bookingId}`, {
+        status: "payment_done",
+      });
 
       setStep(3); // Success screen
     } catch (err) {
       addToast(
         err?.response?.data?.message ||
-          "Payment processed but status update failed.",
+          "Payment failed. Please try again.",
         "error",
       );
-      setStep(3); // Still show success (payment happened)
     } finally {
       setLoading(false);
     }
@@ -1302,7 +1275,7 @@ export default function PaymentPage() {
         }}
       >
         <button
-          onClick={() => navigate("/billing")}
+          onClick={() => navigate(`/booking/get-booking/${invoice.bookingId}`)}
           style={{
             display: "flex",
             alignItems: "center",
@@ -1330,7 +1303,7 @@ export default function PaymentPage() {
             <line x1="19" y1="12" x2="5" y2="12" />
             <polyline points="12 19 5 12 12 5" />
           </svg>
-          Billing
+          Booking
         </button>
         <div style={{ width: 1, height: 16, background: "var(--d-border)" }} />
         <div

@@ -1,9 +1,8 @@
 // src/components/CityStateCombobox.jsx
 import { useState, useRef, useEffect } from "react";
-import { State, City } from "country-state-city";
+import IN_STATES from "../data/indiaStates.json"; // [{ name, cities: [] }]
 
-// Get all Indian states once
-const IN_STATES = State.getStatesOfCountry("IN"); // [{name, isoCode, ...}]
+const ALL_CITIES = [...new Set(IN_STATES.flatMap((s) => s.cities))].sort();
 
 export default function CityStateCombobox({
   city,
@@ -11,31 +10,27 @@ export default function CityStateCombobox({
   onCityChange,
   onStateChange,
   cityError,
+  stateError,
 }) {
   const [cityInput, setCityInput] = useState(city || "");
   const [showCitySuggestions, setShowCitySuggestions] = useState(false);
-  const [selectedStateCode, setSelectedStateCode] = useState("");
   const cityRef = useRef(null);
 
   // Get cities for selected state, or all Indian cities if no state selected
-  const availableCities = selectedStateCode
-    ? City.getCitiesOfState("IN", selectedStateCode)
-    : City.getCitiesOfCountry("IN");
+  const availableCities =
+    IN_STATES.find((s) => s.name === state)?.cities ?? ALL_CITIES;
 
   const filteredCities =
     cityInput.length > 1
       ? availableCities
           .filter((c) =>
-            c.name.toLowerCase().startsWith(cityInput.toLowerCase()),
+            c.toLowerCase().startsWith(cityInput.toLowerCase()),
           )
           .slice(0, 8)
       : [];
 
   const handleStateChange = (e) => {
-    const code = e.target.value;
-    setSelectedStateCode(code);
-    const stateName = IN_STATES.find((s) => s.isoCode === code)?.name || "";
-    onStateChange(stateName);
+    onStateChange(e.target.value);
     // clear city when state changes
     setCityInput("");
     onCityChange("");
@@ -68,19 +63,20 @@ export default function CityStateCombobox({
     <div className="reg-grid-2">
       {/* State dropdown */}
       <div className="reg-field">
-        <label className="reg-label">State</label>
+        <label className="reg-label">State *</label>
         <select
-          className="reg-input reg-select"
-          value={selectedStateCode}
+          className={`reg-input reg-select${stateError ? " error" : ""}`}
+          value={state}
           onChange={handleStateChange}
         >
           <option value="">Select state</option>
           {IN_STATES.map((s) => (
-            <option key={s.isoCode} value={s.isoCode}>
+            <option key={s.name} value={s.name}>
               {s.name}
             </option>
           ))}
         </select>
+        {stateError && <div className="reg-error">⚠ {stateError}</div>}
       </div>
 
       {/* City combobox */}
@@ -116,7 +112,7 @@ export default function CityStateCombobox({
             {filteredCities.map((c, i) => (
               <div
                 key={i}
-                onMouseDown={() => selectCity(c.name)}
+                onMouseDown={() => selectCity(c)}
                 style={{
                   padding: "0.55rem 1rem",
                   cursor: "pointer",
@@ -130,7 +126,7 @@ export default function CityStateCombobox({
                   (e.target.style.background = "transparent")
                 }
               >
-                {c.name}
+                {c}
               </div>
             ))}
           </div>

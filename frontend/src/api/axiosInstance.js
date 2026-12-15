@@ -17,4 +17,15 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// An expired or invalid token signs the user out (AuthContext listens for this)
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401 && localStorage.getItem("accessToken")) {
+      window.dispatchEvent(new Event("auth:expired"));
+    }
+    return Promise.reject(err);
+  },
+);
+
 export default api;

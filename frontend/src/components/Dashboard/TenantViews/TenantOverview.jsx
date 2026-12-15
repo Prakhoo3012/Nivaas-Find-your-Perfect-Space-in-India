@@ -6,8 +6,7 @@ import { NotifRow } from "./NotifRow";
 import { TenantBookingRow } from "./TenantBookingRow";
 
 function TenantOverview({ bookings, wishlist, notifications, setTab }) {
-  const active = bookings.find((b) => b.status === "confirmed");
-  const upcoming = bookings.filter((b) => b.status === "pending").length;
+  const active = bookings.find((b) => ["confirmed", "payment_done"].includes(b.status));
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   return (
@@ -54,7 +53,7 @@ function TenantOverview({ bookings, wishlist, notifications, setTab }) {
         <Section
           title="Current stay"
           badge={1}
-          action={<StatusPill status="confirmed" />}
+          action={<StatusPill status={active.status} />}
         >
           <div
             style={{

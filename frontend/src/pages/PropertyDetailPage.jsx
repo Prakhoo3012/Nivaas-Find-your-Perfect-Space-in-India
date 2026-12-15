@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { getListingById } from "../api/listings";
-import { fmt } from "../utils/helpers";
+import { getListingById, toggleWishlist } from "../api/listings";
+import { fmt, fmtDate } from "../utils/helpers";
 import { AMENITY_DETAIL_LABELS } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
@@ -14,63 +14,57 @@ function daysBetween(a, b) {
   return diff > 0 ? Math.round(diff / 86400000) : 0;
 }
 
+// Must match createBooking in backend/src/controllers/booking.controller.js
 function calcBooking({
   basePrice,
-  monthlyPrice,
   priceType,
-  cleaningFee = 0,
+  securityDeposit = 0,
+  maintenanceCharges = 0,
   totalDays,
 }) {
   if (!totalDays) return null;
 
-  // Use monthly if:
-  // 1. priceType is per_month (listing is monthly-only), OR
-  // 2. monthlyPrice is set AND stay is 30+ days (auto-switch for nightly listings)
-  const isMonthlyListing = priceType === "per_month";
-  const autoMonthly = !isMonthlyListing && monthlyPrice && totalDays >= 30;
-  const useMonthly = isMonthlyListing || autoMonthly;
+  const plural = (n, unit) => `${n} ${unit}${n !== 1 ? "s" : ""}`;
+  const breakdown = [];
+  let subtotal;
 
-  // Which monthly rate to use
-  const mRate = isMonthlyListing ? basePrice : monthlyPrice;
-
-  let subtotal, breakdown;
-
-  if (useMonthly) {
+  if (priceType === "per_month") {
     const wholeMonths = Math.floor(totalDays / 30);
     const remDays = totalDays % 30;
-    const monthsPart = wholeMonths * mRate;
-    const remPart = remDays * (mRate / 30);
-    subtotal = monthsPart + remPart;
+    const monthsPart = wholeMonths * basePrice;
+    subtotal = Math.round((totalDays / 30) * basePrice);
 
-    breakdown = [
-      wholeMonths > 0 && {
-        label: `${fmt(mRate)} × ${wholeMonths} month${wholeMonths !== 1 ? "s" : ""}`,
+    if (wholeMonths > 0) {
+      breakdown.push({
+        label: `${fmt(basePrice)} × ${plural(wholeMonths, "month")}`,
         amount: monthsPart,
-      },
-      remDays > 0 && {
-        label: `${fmt(Math.round(mRate / 30))} × ${remDays} day${remDays !== 1 ? "s" : ""} (pro-rated)`,
-        amount: remPart,
-      },
-    ].filter(Boolean);
+      });
+    }
+    if (remDays > 0) {
+      breakdown.push({
+        label: `${fmt(Math.round(basePrice / 30))} × ${plural(remDays, "day")} (pro-rated)`,
+        amount: subtotal - monthsPart,
+      });
+    }
+    if (maintenanceCharges > 0) {
+      breakdown.push({ label: "Maintenance", amount: maintenanceCharges });
+    }
   } else {
     subtotal = basePrice * totalDays;
-    breakdown = [
-      {
-        label: `${fmt(basePrice)} × ${totalDays} night${totalDays !== 1 ? "s" : ""}`,
-        amount: subtotal,
-      },
-    ];
+    const unit = priceType === "per_day" ? "day" : "night";
+    breakdown.push({
+      label: `${fmt(basePrice)} × ${plural(totalDays, unit)}`,
+      amount: subtotal,
+    });
   }
 
-  if (cleaningFee > 0) {
-    breakdown.push({ label: "Cleaning fee", amount: cleaningFee });
+  if (securityDeposit > 0) {
+    breakdown.push({ label: "Refundable deposit", amount: securityDeposit });
   }
 
   return {
     breakdown,
-    subtotal,
-    total: subtotal + cleaningFee,
-    usingMonthly: useMonthly,
+    total: breakdown.reduce((sum, row) => sum + row.amount, 0),
   };
 }
 
@@ -79,13 +73,13 @@ function calcBooking({
 export default function PropertyDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
 
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [scrolled, setScrolled] = useState(false);
-  const [wishlisted, setWishlisted] = useState(false);
+  const wishlisted = (user?.wishlist ?? []).includes(id);
   const [expanded, setExpanded] = useState(false);
   const [guests, setGuests] = useState(2);
   const [checkIn, setCheckIn] = useState("");
@@ -134,26 +128,32 @@ export default function PropertyDetailPage() {
     if (!listing) return null;
     return calcBooking({
       basePrice: listing.pricing?.basePrice || 0,
-      monthlyPrice: listing.pricing?.monthlyPrice || null,
-      priceType: listing.pricing?.priceType || "per_night",
-      cleaningFee: listing.pricing?.cleaningFee || 0,
+      priceType: listing.pricing?.priceType,
+      securityDeposit: listing.pricing?.securityDeposit,
+      maintenanceCharges: listing.pricing?.maintenanceCharges,
       totalDays,
     });
   }, [listing, totalDays]);
 
-  // price header label — auto-switches when monthly kicks in
   const priceHeaderLabel = listing
-    ? listing.pricing?.priceType === "per_month"
-      ? `${fmt(listing.pricing.basePrice)} / month`
-      : calc?.usingMonthly
-        ? `${fmt(listing.pricing.monthlyPrice)} / month`
-        : `${fmt(listing.pricing?.basePrice || 0)} / night`
+    ? `${fmt(listing.pricing.basePrice)} / ${listing.pricing.priceType.replace("per_", "")}`
     : "";
+
+  const handleWishlist = async () => {
+    if (!user) return navigate("/auth");
+    try {
+      const res = await toggleWishlist(id);
+      updateUser({ wishlist: res.data.data });
+      addToast(wishlisted ? "Removed from wishlist" : "Saved to wishlist ❤️");
+    } catch {
+      addToast("Could not update wishlist ❌", "error");
+    }
+  };
 
   // ── book handler ───────────────────────────────────────────
   const handleBook = async () => {
     if (!checkIn || !checkOut || !calc) {
-      addToast("Please select dates ❌");
+      addToast("Please select dates ❌", "error");
       return;
     }
     if (!user) {
@@ -167,14 +167,12 @@ export default function PropertyDetailPage() {
         checkIn,
         checkOut,
         adults: guests,
-        total: calc.total,
-        bookingType: calc.usingMonthly ? "per_month" : "per_night",
       });
       setBooked(true);
       addToast("Booking request sent! 🎉");
     } catch (err) {
       console.error(err);
-      addToast("Booking failed ❌");
+      addToast(err.response?.data?.message || "Booking failed ❌", "error");
     } finally {
       setBooking(false);
     }
@@ -260,12 +258,7 @@ export default function PropertyDetailPage() {
         <div className="d-nav-right">
           <button
             className={`icon-btn${wishlisted ? " wishlisted" : ""}`}
-            onClick={() => {
-              setWishlisted((w) => !w);
-              addToast(
-                wishlisted ? "Removed from wishlist" : "Saved to wishlist ❤️",
-              );
-            }}
+            onClick={handleWishlist}
           >
             <svg
               width="15"
@@ -491,7 +484,7 @@ export default function PropertyDetailPage() {
                         width="14"
                         height="14"
                         viewBox="0 0 24 24"
-                        fill="var(--terracotta)"
+                        fill={i <= Math.round(listing.ratings.average) ? "var(--terracotta)" : "var(--border)"}
                         stroke="none"
                       >
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -505,12 +498,12 @@ export default function PropertyDetailPage() {
               </div>
               <div className="reviews-grid">
                 {listing.reviews.map((r) => (
-                  <div key={r.id} className="review-card">
+                  <div key={r._id} className="review-card">
                     <div className="review-author-row">
-                      <div className="review-avatar">{r.initials}</div>
+                      <div className="review-avatar">{(r.tenant?.fullName || "?").slice(0, 2).toUpperCase()}</div>
                       <div>
-                        <div className="review-author">{r.author}</div>
-                        <div className="review-date">{r.date}</div>
+                        <div className="review-author">{r.tenant?.fullName || "Former user"}</div>
+                        <div className="review-date">{fmtDate(r.createdAt)}</div>
                       </div>
                     </div>
                     <p className="review-text">{r.text}</p>
@@ -621,14 +614,6 @@ export default function PropertyDetailPage() {
                 {/* price header — auto-switches between nightly and monthly */}
                 <div className="booking-price-row">
                   <span className="booking-price">{priceHeaderLabel}</span>
-                  {calc?.usingMonthly && (
-                    <span
-                      className="booking-price-period"
-                      style={{ fontSize: "0.72rem" }}
-                    >
-                      ({fmt(listing.pricing.basePrice)} / night for short stays)
-                    </span>
-                  )}
                 </div>
 
                 {/* dates */}
@@ -638,6 +623,7 @@ export default function PropertyDetailPage() {
                       <div className="date-field-label">Check in</div>
                       <input
                         type="date"
+                        min={new Date().toLocaleDateString("en-CA")}
                         value={checkIn}
                         onChange={(e) => setCheckIn(e.target.value)}
                       />
@@ -646,6 +632,7 @@ export default function PropertyDetailPage() {
                       <div className="date-field-label">Check out</div>
                       <input
                         type="date"
+                        min={checkIn || new Date().toLocaleDateString("en-CA")}
                         value={checkOut}
                         onChange={(e) => setCheckOut(e.target.value)}
                       />
@@ -709,29 +696,6 @@ export default function PropertyDetailPage() {
                   </p>
                 )}
 
-                {/* monthly savings badge */}
-                {calc?.usingMonthly && listing.pricing?.basePrice && (
-                  <div
-                    style={{
-                      background: "rgba(94,114,82,0.08)",
-                      border: "1px solid rgba(94,114,82,0.2)",
-                      borderRadius: 8,
-                      padding: "0.5rem 0.75rem",
-                      fontSize: "0.75rem",
-                      color: "var(--sage)",
-                      marginBottom: "0.5rem",
-                    }}
-                  >
-                    Monthly rate applied — you save{" "}
-                    <strong>
-                      {fmt(
-                        listing.pricing.basePrice * totalDays - calc.subtotal,
-                      )}
-                    </strong>{" "}
-                    vs nightly
-                  </div>
-                )}
-
                 <button
                   className="book-btn"
                   onClick={handleBook}
@@ -772,7 +736,7 @@ export default function PropertyDetailPage() {
                     <strong style={{ color: "var(--charcoal)" }}>
                       {fmt(listing.pricing.securityDeposit)}
                     </strong>{" "}
-                    collected at check-in. Fully refundable.
+                    is included in the total. Fully refundable.
                   </div>
                 )}
               </>

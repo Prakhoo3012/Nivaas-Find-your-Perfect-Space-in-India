@@ -1,11 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  TENANT_BOOKINGS,
-  TENANT_PROFILE,
-  TENANT_WISHLIST,
-} from "../constants/tenant";
-import { fmt, fmtDate } from "../utils/helpers";
+import { getDashboardData } from "../api/listings";
+import { fmt } from "../utils/helpers";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axiosInstance";
 
@@ -63,23 +59,24 @@ function Toast({ toasts }) {
 function PersonalInfo({ user, addToast, updateUser }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
+  const toForm = () => ({
     fullName: user.fullName,
     username: user.username,
     email: user.email,
-    phone: user.phone,
-    city: user.city,
-    state: user.state,
-    about: user.about,
+    phone: user.phone ?? "",
+    city: user.city ?? "",
+    state: user.state ?? "",
+    about: user.about ?? "",
   });
+  const [form, setForm] = useState(toForm);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await api.patch("/users/update-profile", form);
-      if (updateUser) updateUser(form);
+      const res = await api.patch("/users/update-profile", form);
+      updateUser(res.data.data);
       setEditing(false);
       addToast("Profile updated successfully!", "success");
     } catch (err) {
@@ -93,15 +90,7 @@ function PersonalInfo({ user, addToast, updateUser }) {
   };
 
   const handleCancel = () => {
-    setForm({
-      fullName: user.fullName,
-      username: user.username,
-      email: user.email,
-      phone: user.phone,
-      city: user.city,
-      state: user.state,
-      about: user.about,
-    });
+    setForm(toForm());
     setEditing(false);
   };
 
@@ -264,11 +253,22 @@ function SecuritySection({ addToast }) {
       return;
     }
     setSaving(true);
-    await new Promise((r) => setTimeout(r, 900));
-    setSaving(false);
-    setChangingPw(false);
-    setForm({ current: "", newPw: "", confirm: "" });
-    addToast("Password updated!", "success");
+    try {
+      await api.patch("/users/change-password", {
+        currentPassword: form.current,
+        newPassword: form.newPw,
+      });
+      setChangingPw(false);
+      setForm({ current: "", newPw: "", confirm: "" });
+      addToast("Password updated!", "success");
+    } catch (err) {
+      addToast(
+        err.response?.data?.message || "Failed to update password.",
+        "error",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -298,7 +298,7 @@ function SecuritySection({ addToast }) {
                 Password
               </div>
               <div style={{ fontSize: "0.72rem", color: "var(--d-text3)" }}>
-                Last changed 3 months ago
+                Use at least 8 characters
               </div>
             </div>
             {!changingPw && (
@@ -528,7 +528,7 @@ function ProfileSidebar({ profile, bookings }) {
   const navigate = useNavigate();
   const completed = bookings.filter((b) => b.status === "completed").length;
   const totalSpent = bookings
-    .filter((b) => b.status !== "cancelled")
+    .filter((b) => b.paymentStatus === "paid")
     .reduce((s, b) => s + b.priceBreakdown.totalAmount, 0);
 
   return (
@@ -600,7 +600,7 @@ function ProfileSidebar({ profile, bookings }) {
               </svg>
             ),
             label: "Wishlist items",
-            val: 3,
+            val: profile.wishlist?.length ?? 0,
           },
         ].map((item) => (
           <div key={item.label} className="up-quick-item">
@@ -669,9 +669,15 @@ function ProfileSidebar({ profile, bookings }) {
 export default function UserProfilePage() {
   // ProtectedRoute ensures user is always non-null here
   const { user, updateUser } = useAuth();
-  console.log("User from profile: ", user);
   const navigate = useNavigate();
   const [toasts, setToasts] = useState([]);
+  const [bookings, setBookings] = useState([]);
+
+  useEffect(() => {
+    getDashboardData()
+      .then((res) => setBookings(res.data.data.allBookings))
+      .catch((err) => console.error("Failed to load bookings:", err));
+  }, []);
 
   const addToast = (msg, type = "success") => {
     const id = Date.now();
@@ -781,20 +787,22 @@ export default function UserProfilePage() {
                   >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                  Verified tenant
+                  Verified
                 </span>
               )}
-              <span className="up-badge tenant">Tenant</span>
+              <span className="up-badge tenant" style={{ textTransform: "capitalize" }}>{user.role}</span>
               <span className="up-badge joined">
                 Member since {user.createdAt.split("T")[0]}
               </span>
             </div>
             <div className="up-hero-stats">
               {[
-                { val: TENANT_PROFILE.stats.totalBookings, label: "Bookings" },
-                { val: TENANT_PROFILE.stats.completed, label: "Completed" },
-                { val: TENANT_PROFILE.stats.reviewsGiven, label: "Reviews" },
-                { val: TENANT_PROFILE.stats.wishlistCount, label: "Saved" },
+                { val: bookings.length, label: "Bookings" },
+                {
+                  val: bookings.filter((b) => b.status === "completed").length,
+                  label: "Completed",
+                },
+                { val: user.wishlist?.length ?? 0, label: "Saved" },
               ].map((s) => (
                 <div key={s.label} className="up-hero-stat">
                   <div className="up-hero-stat-val">{s.val}</div>
@@ -835,7 +843,7 @@ export default function UserProfilePage() {
 
           {/* Right sidebar */}
           <div>
-            <ProfileSidebar profile={user} bookings={TENANT_BOOKINGS} />
+            <ProfileSidebar profile={user} bookings={bookings} />
           </div>
         </div>
       </div>

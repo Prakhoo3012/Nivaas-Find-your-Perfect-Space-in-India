@@ -75,11 +75,10 @@ reviewSchema.index({ "ratings.overall": -1 });
 // ─── Pre Save Middleware ───────────────────────────────────────
 
 // auto set repliedAt when owner adds a reply
-reviewSchema.pre("save", function (next) {
+reviewSchema.pre("save", function () {
   if (this.isModified("ownerReply.comment") && this.ownerReply.comment) {
     this.ownerReply.repliedAt = new Date();
   }
-  next();
 });
 
 // ─── Post Save Middleware ──────────────────────────────────────
@@ -104,7 +103,7 @@ reviewSchema.post("save", async function () {
 
   if (result.length > 0) {
     await mongoose.model("Property").findByIdAndUpdate(this.property, {
-      "ratings.average": result[0].averageRating.toFixed(1),
+      "ratings.average": Number(result[0].averageRating.toFixed(1)),
       "ratings.count":   result[0].count,
     });
   }

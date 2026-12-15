@@ -48,6 +48,7 @@ const bookingSchema = new mongoose.Schema(
     // ─── Price Breakdown ───────────────────────────────────
     priceBreakdown: {
       basePrice:          { type: Number, required: [true, "Base price is required"] },
+      baseAmount:         { type: Number },  // basePrice × nights / months
       numberOfNights:     { type: Number },  // used when bookingType is per_night / per_day
       numberOfMonths:     { type: Number },  // used when bookingType is per_month
       securityDeposit:    { type: Number, default: 0 },
@@ -108,20 +109,18 @@ bookingSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // TTL — aut
 // ─── Pre Save Middleware ───────────────────────────────────────
 
 // checkOut must be after checkIn
-bookingSchema.pre("save", function (next) {
+bookingSchema.pre("validate", function () {
   if (this.checkOut <= this.checkIn) {
-    return next(new Error("Check-out date must be after check-in date"));
+    this.invalidate("checkOut", "Check-out date must be after check-in date");
   }
-  next();
 });
 
 // auto set confirmedAt and completedAt when status changes
-bookingSchema.pre("save", function (next) {
+bookingSchema.pre("save", function () {
   if (this.isModified("status")) {
     if (this.status === "confirmed") this.confirmedAt = new Date();
     if (this.status === "completed") this.completedAt = new Date();
   }
-  next();
 });
 
 const Booking = mongoose.model("Booking", bookingSchema);

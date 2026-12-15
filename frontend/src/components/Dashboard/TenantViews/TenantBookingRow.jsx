@@ -94,9 +94,15 @@ function TenantBookingRow({ booking: b, showActions = true }) {
             <SmBtn onClick={() => navigate(`/booking/get-booking/${b._id}`)}>
               View
             </SmBtn>
-            {b.status === "pending" && <SmBtn danger>Cancel</SmBtn>}
-            {b.status === "completed" && !b.review && (
-              <SmBtn accent>Review</SmBtn>
+            {b.status === "pending" && (
+              <SmBtn danger onClick={() => navigate(`/booking/get-booking/${b._id}`)}>
+                Cancel
+              </SmBtn>
+            )}
+            {b.status === "completed" && (
+              <SmBtn accent onClick={() => navigate(`/review/${b.property._id}`)}>
+                Review
+              </SmBtn>
             )}
           </div>
         )}

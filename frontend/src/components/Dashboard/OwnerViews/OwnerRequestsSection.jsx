@@ -26,7 +26,6 @@ function OwnerRequestsSection({ allRequests }) {
   };
 
   const pendingCount = requests.filter((r) => r.status === "pending").length;
-  console.log("RS2:", pendingCount);
   const filters = [
     { label: "All", value: "all" },
     { label: "Pending", value: "pending", badge: pendingCount },
@@ -49,8 +48,8 @@ function OwnerRequestsSection({ allRequests }) {
         action === "confirmed" ? "Booking accepted!" : "Booking rejected.",
         action === "confirmed" ? "success" : "error",
       );
-    } catch {
-      addToast("Something went wrong.", "error");
+    } catch (err) {
+      addToast(err.response?.data?.message || "Something went wrong.", "error");
     }
   };
 

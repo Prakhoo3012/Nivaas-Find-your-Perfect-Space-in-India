@@ -161,7 +161,9 @@ function TenantWishlistTab({ wishlist, onRemove }) {
                   >
                     <SmBtn style={{ width: "100%" }}>View</SmBtn>
                   </Link>
-                  <SmBtn accent>Book</SmBtn>
+                  <Link to={`/properties/get-property/${p._id}`}>
+                    <SmBtn accent>Book</SmBtn>
+                  </Link>
                 </div>
               </div>
             </div>

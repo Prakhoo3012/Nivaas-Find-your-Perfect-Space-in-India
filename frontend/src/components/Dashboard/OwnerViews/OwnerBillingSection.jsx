@@ -1,19 +1,14 @@
 // components/Dashboard/OwnerViews/OwnerBillingSection.jsx
 import { useState, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import api from "../../../api/axiosInstance";
 import { ReceiptModal } from "./ReceiptModal";
 
 // ── API call ──────────────────────────────────────────────────────────────────
-async function markRequestPaid(requestId) {
-  const res = await fetch(`/api/requests/${requestId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentStatus: "paid" }),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error("Failed to update payment status");
-  return res.json();
-}
+const markRequestPaid = (requestId) =>
+  api.patch(`/booking/update-status/${requestId}`, { paymentStatus: "paid" });
+
+// Pending, rejected and cancelled requests are not billable
+const BILLABLE = ["confirmed", "payment_done", "completed"];
 
 // ── Mock payment methods ──────────────────────────────────────────────────────
 const PAYMENT_METHODS = [
@@ -42,9 +37,8 @@ const PAYMENT_METHODS = [
 
 // ── Derive invoices from requests ─────────────────────────────────────────────
 function toInvoices(requests) {
-  return requests.map((r, i) => ({
+  return requests.filter((r) => BILLABLE.includes(r.status)).map((r) => ({
     id: r._id,
-    // id: `INV-${String(i + 1).padStart(3, "0")}`,
     requestId: r._id,
     tenant: r.tenantName ?? r.tenant?.fullName ?? "Unknown",
     property:
@@ -99,8 +93,6 @@ function buildChartData(invoices) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function OwnerBillingSection({ allRequests = [] }) {
-    console.log("Owner Bill1: ", allRequests)
-  const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [receiptInv, setReceiptInv] = useState(null);
@@ -144,18 +136,8 @@ export function OwnerBillingSection({ allRequests = [] }) {
       }),
     [invoices, filter, search],
   );
-   console.log("Owner Bill2: ", filtered)
 
   // ── Action handlers ─────────────────────────────────────────────────────────
-
-  const handlePayNow = useCallback(
-    (inv) => {
-      // Redirect to your existing payment page with the request ID
-    //   navigate(`/payment/${inv.requestId}`);
-      navigate(`/payment`);
-    },
-    [navigate],
-  );
 
   const handleMarkPaid = useCallback(
     async (inv) => {
@@ -164,7 +146,7 @@ export function OwnerBillingSection({ allRequests = [] }) {
       try {
         await markRequestPaid(inv.requestId);
         showToast(`${inv.id} marked as paid`);
-      } catch (err) {
+      } catch {
         // Rollback on failure
         setStatusOverrides((prev) => {
           const next = { ...prev };
@@ -179,7 +161,12 @@ export function OwnerBillingSection({ allRequests = [] }) {
 
   const handleRemind = useCallback(
     (inv) => {
-      showToast(`Reminder sent to ${inv.tenant}`);
+      const email = inv.raw.tenant?.email;
+      if (!email) return showToast("This tenant has no email address", "error");
+      // Opens the owner's own mail app with the reminder filled in
+      const subject = `Payment reminder: ${inv.property}`;
+      const body = `Hi ${inv.tenant},\n\nThis is a reminder that ₹${inv.amount.toLocaleString("en-IN")} for ${inv.property} is due on ${inv.dueDate}.`;
+      window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     },
     [showToast],
   );
@@ -407,7 +394,6 @@ export function OwnerBillingSection({ allRequests = [] }) {
                       inv={inv}
                       isLast={i === filtered.length - 1}
                       onReceipt={() => setReceiptInv(inv)}
-                      onPayNow={() => handlePayNow(inv)}
                       onMarkPaid={() => handleMarkPaid(inv)}
                       onRemind={() => handleRemind(inv)}
                     />
@@ -427,7 +413,6 @@ function InvoiceRow({
   inv,
   isLast,
   onReceipt,
-  onPayNow,
   onMarkPaid,
   onRemind,
 }) {
@@ -468,7 +453,6 @@ function InvoiceRow({
         <ActionButtons
           status={inv.status}
           onReceipt={onReceipt}
-          onPayNow={onPayNow}
           onMarkPaid={onMarkPaid}
           onRemind={onRemind}
         />
@@ -502,14 +486,13 @@ function StatusBadge({ status }) {
 }
 
 // ── Action buttons ────────────────────────────────────────────────────────────
-function ActionButtons({ status, onReceipt, onPayNow, onMarkPaid, onRemind }) {
+function ActionButtons({ status, onReceipt, onMarkPaid, onRemind }) {
   if (status === "paid") {
     return <Btn label="Receipt" onClick={onReceipt} />;
   }
   return (
     <div style={{ display: "flex", gap: "0.3rem" }}>
-      <Btn label="Pay now" accent onClick={onPayNow} />
-      <Btn label="Mark paid" onClick={onMarkPaid} />
+      <Btn label="Mark paid" accent onClick={onMarkPaid} />
       <Btn label="Remind" onClick={onRemind} />
       <Btn label="Receipt" onClick={onReceipt} />
     </div>

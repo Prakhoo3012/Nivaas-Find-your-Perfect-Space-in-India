@@ -1,99 +1,171 @@
 import Booking from "../models/booking.model.js";
 import { Property } from "../models/property.model.js";
+import Review from "../models/review.model.js";
+import { CONTACT_USER_FIELDS } from "../constants.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { toReviewJSON } from "./review.controller.js";
+
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const DAYS_PER_MONTH = 30;
+
+// Today's date in India as YYYY-MM-DD. Bookings store plain dates at midnight UTC.
+const todayInIndia = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const toDay = (date) => date.toISOString().slice(0, 10);
 
 const createBooking = asyncHandler(async(req, res) => {
-    const {propertyId, bookingType, checkIn, checkOut, adults, childrens} = req.body
+    const {propertyId, checkIn, checkOut, adults, children, specialRequests} = req.body ?? {}
 
     const property = await Property.findById(propertyId);
     if(!property) {
-        throw new ApiError(400, "Property Not Found")
+        throw new ApiError(404, "Property Not Found")
+    }
+    if(property.status !== "active") {
+        throw new ApiError(400, "This property is not available for booking")
+    }
+    if(property.owner.equals(req.user._id)) {
+        throw new ApiError(400, "You cannot book your own property")
     }
 
-    const {basePrice, securityDeposit, maintenanceCharges} = property.pricing
-
-    let noOfNights = null
-    let noOfMonths = null
-    let totalAmt = 0;
-
-    if(bookingType === "per_month") {
-        const msPerMonth = 1000 * 60 * 60 * 24 * 30;
-        noOfMonths = Math.ceil(new Date(checkOut) - new Date(checkIn)) / msPerMonth;
-        totalAmt = noOfMonths * basePrice + securityDeposit + maintenanceCharges;
-    } else {
-        const msPerNight = 1000 * 60 * 60 * 24;
-        noOfNights = Math.ceil(new Date(checkOut) - new Date(checkIn)) / msPerNight;
-        totalAmt = noOfNights * basePrice + securityDeposit;
+    const start = new Date(checkIn);
+    const end = new Date(checkOut);
+    if(!checkIn || !checkOut || isNaN(start) || isNaN(end)) {
+        throw new ApiError(400, "Valid check-in and check-out dates are required")
     }
+    if(end <= start) {
+        throw new ApiError(400, "Check-out date must be after check-in date")
+    }
+    if(toDay(start) < todayInIndia()) {
+        throw new ApiError(400, "Check-in date cannot be in the past")
+    }
+
+    // The price always comes from the listing, never from the request.
+    // Part months are pro-rated by day, the same as on the property page.
+    const {basePrice, priceType, securityDeposit, maintenanceCharges} = property.pricing
+    const days = Math.round((end - start) / MS_PER_DAY);
+    const isMonthly = priceType === "per_month";
+    const baseAmount = Math.round(isMonthly ? (days / DAYS_PER_MONTH) * basePrice : days * basePrice);
+    const maintenance = isMonthly ? maintenanceCharges : 0;
 
     const booking = await Booking.create({
-        property: propertyId,
+        property: property._id,
         tenant: req.user._id,
         owner: property.owner,
-        bookingType,
-        checkIn,
-        checkOut,
-        guests: {
-            adults: adults,
-            childrens: childrens
-        },
+        bookingType: priceType,
+        checkIn: start,
+        checkOut: end,
+        guests: { adults, children },
         priceBreakdown: {
             basePrice,
-            numberOfMonths: noOfMonths,
-            numberOfNights: noOfNights,
+            baseAmount,
+            numberOfMonths: isMonthly ? Number((days / DAYS_PER_MONTH).toFixed(2)) : undefined,
+            numberOfNights: isMonthly ? undefined : days,
             securityDeposit,
-            maintenanceCharges,
+            maintenanceCharges: maintenance,
             discount: 0,
-            totalAmount: totalAmt
-        }
+            totalAmount: baseAmount + securityDeposit + maintenance
+        },
+        specialRequests
     })
-    if(!booking) {
-        throw new ApiError(400, "Something Bad Happened")
-    }
 
     return res
-    .status(200)
-    .json(new ApiResponse(200, booking, "Booking Initiated"))
+    .status(201)
+    .json(new ApiResponse(201, booking, "Booking Initiated"))
 })
 
 const getAllBooking = asyncHandler(async(req, res) => {
-    const bookings = await Booking.find().sort({createdAt: -1})
-    if(!bookings) {
-        return new ApiError(400, "Bookings not found")
-    }
+    const filter = req.user.role === "admin"
+        ? {}
+        : { $or: [{ tenant: req.user._id }, { owner: req.user._id }] };
+    const bookings = await Booking.find(filter).sort({createdAt: -1})
 
     return res.status(200).json(new ApiResponse(200, bookings, "All Booking Found"))
 })
 
 const getBookingById = asyncHandler(async(req, res) => {
-    const booking = await Booking.findById(req.params.id).populate("property").populate("tenant").populate("owner")
+    const booking = await Booking.findById(req.params.id)
     if(!booking) {
-        return new ApiError(400, "Booking not found")
+        throw new ApiError(404, "Booking not found")
     }
-    console.log(booking);
+    const isParty = booking.tenant.equals(req.user._id) || booking.owner.equals(req.user._id);
+    if(!isParty && req.user.role !== "admin") {
+        throw new ApiError(403, "You do not have access to this booking")
+    }
 
-    return res.status(200).json(new ApiResponse(200, booking, "Booking Found"))
+    await booking.populate([
+        { path: "property" },
+        { path: "tenant", select: CONTACT_USER_FIELDS },
+        { path: "owner", select: CONTACT_USER_FIELDS },
+    ]);
+    const review = await Review.findOne({ booking: booking._id }).populate("tenant", "fullName avatar");
+
+    return res.status(200).json(
+        new ApiResponse(200, { ...booking.toJSON(), review: review ? toReviewJSON(review) : null }, "Booking Found")
+    )
 })
 
-const updateStatus = asyncHandler(async(req, res) => {
-    console.log(req.body.paymentStatus);
-    const {status, paymentStatus} = req.body;
-    const booking = await Booking.findByIdAndUpdate(
-        req.params.id,
-        {
-            $set: {
-                status: status,
-                paymentStatus: paymentStatus 
-            }
-        },
-        {
-            new: true
-        }
-    )
+// Who may move a booking to each status, and from which statuses
+const TRANSITIONS = {
+    confirmed:    { by: ["owner"],           from: ["pending"] },
+    rejected:     { by: ["owner"],           from: ["pending"] },
+    cancelled:    { by: ["owner", "tenant"], from: ["pending", "confirmed"] },
+    payment_done: { by: ["owner", "tenant"], from: ["confirmed"] },
+    completed:    { by: ["owner", "tenant"], from: ["confirmed", "payment_done"] },
+};
 
-    return res.status(200).json(new ApiResponse(200, booking._id, "Status Updated"))
+const updateStatus = asyncHandler(async(req, res) => {
+    const {status, paymentStatus} = req.body ?? {};
+    const booking = await Booking.findById(req.params.id);
+    if(!booking) {
+        throw new ApiError(404, "Booking not found")
+    }
+
+    const isOwner = booking.owner.equals(req.user._id);
+    const isTenant = booking.tenant.equals(req.user._id);
+    if(!isOwner && !isTenant) {
+        throw new ApiError(403, "You do not have access to this booking")
+    }
+
+    if(!status && paymentStatus === "paid") {
+        // Owner recording a payment received outside the app
+        if(!isOwner) {
+            throw new ApiError(403, "Only the owner can mark a booking as paid")
+        }
+        if(!["confirmed", "completed"].includes(booking.status)) {
+            throw new ApiError(409, `A ${booking.status} booking cannot be marked as paid`)
+        }
+        booking.paymentStatus = "paid";
+        if(booking.status === "confirmed") booking.status = "payment_done";
+    } else {
+        const rule = typeof status === "string" && Object.hasOwn(TRANSITIONS, status) ? TRANSITIONS[status] : null;
+        if(!rule) {
+            throw new ApiError(400, "Invalid status")
+        }
+        if(!rule.by.includes(isOwner ? "owner" : "tenant")) {
+            throw new ApiError(403, `Only the ${rule.by[0]} can do this`)
+        }
+        if(!rule.from.includes(booking.status)) {
+            throw new ApiError(409, `A ${booking.status} booking cannot be changed to ${status}`)
+        }
+        if(status === "completed" && toDay(booking.checkOut) > todayInIndia()) {
+            throw new ApiError(409, "A stay can only be completed after check-out")
+        }
+
+        booking.status = status;
+        // TODO: payments are simulated. Before going live, set this only after verifying
+        // the payment with a gateway (e.g. the Razorpay signature), not on the tenant's word.
+        if(status === "payment_done") booking.paymentStatus = "paid";
+        if(status === "cancelled") {
+            booking.cancellation = { cancelledAt: new Date(), cancelledBy: req.user._id };
+        }
+    }
+
+    await booking.save();
+
+    return res.status(200).json(
+        new ApiResponse(200, { _id: booking._id, status: booking.status, paymentStatus: booking.paymentStatus }, "Status Updated")
+    )
 })
 
 export {

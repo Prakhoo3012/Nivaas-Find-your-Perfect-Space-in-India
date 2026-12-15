@@ -6,7 +6,7 @@ import { NotifRow } from "./NotifRow";
 
 function TenantNotificationsTab({ notifications, onMarkAll }) {
   const [filter, setFilter] = useState("all");
-  const filters = ["all", "unread", "booking", "payment", "message"];
+  const filters = ["all", "unread", "booking", "payment"];
   const filtered =
     filter === "all"
       ? notifications

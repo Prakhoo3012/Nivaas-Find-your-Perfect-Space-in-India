@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { TENANT_WISHLIST, TENANT_NOTIFICATIONS } from "../constants/tenant";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getDashboardData } from "../api/listings";
+import { getDashboardData, toggleWishlist } from "../api/listings";
+import { bookingNotifications, getReadAt, markAllRead } from "../utils/notifications";
 import { Avatar } from "../components/Dashboard/Avatar";
 import { Sidebar } from "../components/Dashboard/Sidebar";
 import { Section } from "../components/Dashboard/Section";
@@ -41,25 +41,38 @@ function Icon({ d, size = 16 }) {
 
 export default function Dashboard() {
   // ── Auth context — single source of truth for user ───────────────────────
-  const { user, isTenant, logout } = useAuth();
+  const { user, isTenant, logout, updateUser } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("overview");
-  const [wishlist, setWishlist] = useState(TENANT_WISHLIST);
-  const [notifs, setNotifs] = useState(TENANT_NOTIFICATIONS);
-  const [loading, setLoading] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
+  const [readAt, setReadAt] = useState(getReadAt);
+  const [loadError, setLoadError] = useState(false);
   const [userData, setUserData] = useState(null);
+
+  const wishlist = userData?.wishlist ?? [];
+  const notifs = bookingNotifications(userData?.allBookings ?? [], readAt);
+
+  const removeFromWishlist = async (id) => {
+    try {
+      const res = await toggleWishlist(id);
+      updateUser({ wishlist: res.data.data });
+      setUserData((d) => ({
+        ...d,
+        wishlist: d.wishlist.filter((p) => p._id !== id),
+      }));
+    } catch (err) {
+      console.error("Failed to update wishlist:", err);
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
-      setLoading(true);
       try {
         const res = await getDashboardData();
-        console.log("DASH Res: ", res.data.data);
         setUserData(res.data.data);
       } catch (err) {
-        console.error("Failed to load listings:", err);
-      } finally {
-        setLoading(false);
+        console.error("Failed to load dashboard:", err);
+        setLoadError(true);
       }
     };
     load();
@@ -164,6 +177,12 @@ export default function Dashboard() {
         />
 
         <div style={{ flex: 1, padding: "1.75rem", overflowY: "auto" }}>
+          {loadError && (
+            <p style={{ color: "#e07070", fontSize: "0.85rem", marginBottom: "1rem" }}>
+              Could not load your dashboard. Check your connection and refresh.
+            </p>
+          )}
+
           {/* ── TENANT VIEWS ─────────────────────────────────── */}
           {isTenant && activeTab === "overview" && (
             <TenantOverview
@@ -181,18 +200,14 @@ export default function Dashboard() {
           {isTenant && activeTab === "wishlist" && (
             <TenantWishlistTab
               wishlist={wishlist}
-              onRemove={(id) =>
-                setWishlist((w) => w.filter((p) => p._id !== id))
-              }
+              onRemove={removeFromWishlist}
             />
           )}
 
           {isTenant && activeTab === "notifications" && (
             <TenantNotificationsTab
               notifications={notifs}
-              onMarkAll={() =>
-                setNotifs((n) => n.map((x) => ({ ...x, unread: false })))
-              }
+              onMarkAll={() => setReadAt(markAllRead())}
             />
           )}
 
@@ -218,10 +233,7 @@ export default function Dashboard() {
           )}
 
           {!isTenant && activeTab === "earnings" && (
-            <OwnerEarningsSection
-              bookings={userData?.allBookings ?? []}
-              allRequests={userData?.allReq ?? []}
-            />
+            <OwnerEarningsSection allRequests={userData?.allReq ?? []} />
           )}
 
           {!isTenant && activeTab === "bookings" && (

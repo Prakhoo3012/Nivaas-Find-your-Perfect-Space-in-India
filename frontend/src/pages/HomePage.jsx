@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { allListings } from "../api/listings.js";
+import { allListings, toggleWishlist as saveWishlist } from "../api/listings.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import {
   CITIES,
   CITY_ICONS,
@@ -14,6 +15,8 @@ import Navbar from "../components/home/Navbar.jsx";
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { user, updateUser } = useAuth();
+  const wishlist = user?.wishlist ?? [];
 
   const [scrolled, setScrolled] = useState(false);
   const [search, setSearch] = useState("");
@@ -21,7 +24,6 @@ export default function HomePage() {
   const [category, setCategory] = useState("all");
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [priceMax, setPriceMax] = useState(30000);
-  const [wishlist, setWishlist] = useState([]);
   const [page, setPage] = useState(1);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +43,6 @@ export default function HomePage() {
       setLoading(true);
       try {
         const res = await allListings();
-        // console.log("Home Res: ",res.data)
         setListings(res.data.data);
       } catch (err) {
         console.error("Failed to load listings:", err);
@@ -57,10 +58,15 @@ export default function HomePage() {
     setPage(1);
   }, [search, city, category, selectedAmenities, priceMax]);
 
-  const toggleWishlist = (id) =>
-    setWishlist((w) =>
-      w.includes(id) ? w.filter((x) => x !== id) : [...w, id],
-    );
+  const toggleWishlist = async (id) => {
+    if (!user) return navigate("/auth");
+    try {
+      const res = await saveWishlist(id);
+      updateUser({ wishlist: res.data.data });
+    } catch (err) {
+      console.error("Failed to update wishlist:", err);
+    }
+  };
 
   // ── Filter ─────────────────────────────────────────────────────
   const filtered = listings.filter((l) => {

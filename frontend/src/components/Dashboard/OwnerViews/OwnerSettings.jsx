@@ -4,16 +4,16 @@ import api from "../../../api/axiosInstance";
 import { Section } from "../Section";
 
 function OwnerSettingsTab({ user }) {
-  console.log("Hello from settings user: ", user);
   const { updateUser } = useAuth();
   const [form, setForm] = useState({
-    fullName: user.fullName || "Prakhar",
+    fullName: user.fullName || "",
     email: user.email || "",
     phone: user.phone || "",
     username: user.username || "",
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
   const fieldLabels = [
     ["Full name", "fullName"],
@@ -24,13 +24,14 @@ function OwnerSettingsTab({ user }) {
 
   const handleSave = async () => {
     setSaving(true);
+    setError("");
     try {
-      await api.patch("/users/update-profile", form);
-      updateUser(form);
+      const res = await api.patch("/users/update-profile", form);
+      updateUser(res.data.data);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch {
-      // silently fail — in production show a toast
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -106,6 +107,9 @@ function OwnerSettingsTab({ user }) {
           >
             {saving ? "Saving…" : "Save changes"}
           </button>
+          {error && (
+            <span style={{ fontSize: "0.78rem", color: "#e07070" }}>{error}</span>
+          )}
           {saved && (
             <span style={{ fontSize: "0.78rem", color: "var(--d-green)" }}>
               ✓ Saved!

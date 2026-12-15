@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./styles/global.css";
 import "./styles/app.css";
@@ -6,21 +7,23 @@ import "./styles/main.css";
 
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import HomePage from "./pages/HomePage";
-import PropertyDetailPage from "./pages/PropertyDetailPage";
-import AuthPage from "./pages/AuthPage";
-import BillingPage from "./pages/BillingPage";
-import PropertyRegisterPage from "./pages/PropertyRegisterPage";
-import UserProfilePage from "./pages/UserProfilePage";
-import Dashboard from "./pages/Dashboard";
-import SubmissionStatus from "./pages/SubmissionStatus";
-import PropertyEditPage from "./pages/PropertyEditPage";
-import BookingDetailPage from "./pages/BookingDetailPage";
-import PaymentPage from "./pages/PaymentPage";
-import PropertyReviewPage from "./pages/PropertyReviewPage";
+
+// Other pages load on demand to keep the first visit fast
+const PropertyDetailPage = lazy(() => import("./pages/PropertyDetailPage"));
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const PropertyRegisterPage = lazy(() => import("./pages/PropertyRegisterPage"));
+const UserProfilePage = lazy(() => import("./pages/UserProfilePage"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const SubmissionStatus = lazy(() => import("./pages/SubmissionStatus"));
+const PropertyEditPage = lazy(() => import("./pages/PropertyEditPage"));
+const BookingDetailPage = lazy(() => import("./pages/BookingDetailPage"));
+const PaymentPage = lazy(() => import("./pages/PaymentPage"));
+const PropertyReviewPage = lazy(() => import("./pages/PropertyReviewPage"));
 
 export default function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/auth" element={<AuthPage />} />
@@ -40,11 +43,7 @@ export default function App() {
         />
         <Route
           path="/billing"
-          element={
-            <ProtectedRoute>
-              <BillingPage />
-            </ProtectedRoute>
-          }
+          element={<Navigate to="/smart-dashboard?tab=billing" replace />}
         />
         <Route
           path="/register-property"
@@ -113,6 +112,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

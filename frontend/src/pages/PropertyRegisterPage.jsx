@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CITIES } from "../constants";
 import api from "../api/axiosInstance";
+import { useAuth } from "../context/AuthContext";
 import PhotoUpload from "./PhotoUpload";
 import CityStateCombobox from "../components/CityStateCombobox";
 import NearbyPlaces from "../components/NearbyPlaces";
@@ -227,6 +228,7 @@ function RuleToggle({ label, icon, value, onChange }) {
 
 export default function PropertyRegisterPage() {
   const navigate = useNavigate();
+  const { updateUser } = useAuth();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(INIT_FORM);
   const [errors, setErrors] = useState({});
@@ -280,6 +282,9 @@ export default function PropertyRegisterPage() {
       if (!form.title) e.title = "Property title is required";
       if (!form.city) e.city = "City is required";
       if (!form.address) e.address = "Area / locality is required";
+      if (!form.description.trim()) e.description = "Description is required";
+      if (!form.state) e.state = "State is required";
+      if (!/^\d{6}$/.test(form.pincode)) e.pincode = "Enter a 6-digit pincode";
     }
     if (step === 3) {
       if (!form.basePrice) e.basePrice = "Price is required";
@@ -371,7 +376,6 @@ export default function PropertyRegisterPage() {
     if (step === STEPS.length - 1) {
       setLoading(true);
       try {
-        console.log("Hello1");
         const payload = buildPayload();
 
         // ✅ FormData banao aur JSON data string mein daalo
@@ -388,10 +392,9 @@ export default function PropertyRegisterPage() {
           return;
         }
         propertyPhotos.forEach((file) => formData.append("images", file));
-        console.log("Data: ", formData);
 
         const res = await api.post("/properties/register-property", formData);
-        console.log("RES FROM REG: ", res);
+        updateUser({ role: "owner" }); // the backend upgrades tenants on their first listing
         setDone(true);
         if (res.data.statusCode === 200) {
           // 2xx  →  success
@@ -405,13 +408,10 @@ export default function PropertyRegisterPage() {
           });
         }
       } catch (err) {
-        console.log("ERR FROM SUBMIT: ", err);
         const msg =
           err.response?.data?.message || "Failed to publish. Please try again.";
+        // Stay on the form so nothing the owner typed is lost
         setErrors((e) => ({ ...e, _form: msg }));
-        navigate("/submission-status", {
-          state: { status: "failure", errorCode: "NETWORK_ERROR" },
-        });
       } finally {
         setLoading(false);
       }
@@ -588,7 +588,7 @@ export default function PropertyRegisterPage() {
               />
             </Field>
 
-            <Field label="Description" full>
+            <Field label="Description *" error={errors.description} full>
               <textarea
                 className="reg-input reg-textarea"
                 placeholder="Describe your space — highlight unique features, neighbourhood, nearby landmarks…"
@@ -603,6 +603,7 @@ export default function PropertyRegisterPage() {
               onCityChange={(v) => set("city", v)}
               onStateChange={(v) => set("state", v)}
               cityError={errors.city}
+              stateError={errors.state}
             />
 
             <div className="reg-grid-2">
@@ -614,7 +615,7 @@ export default function PropertyRegisterPage() {
                   onChange={(e) => set("address", e.target.value)}
                 />
               </Field>
-              <Field label="Pincode">
+              <Field label="Pincode *" error={errors.pincode}>
                 <input
                   className="reg-input"
                   placeholder="302001"

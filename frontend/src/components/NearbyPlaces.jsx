@@ -67,7 +67,6 @@ export default function NearbyPlaces({
 }) {
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState("");
-  const [addRule, setAddRule] = useState("");
 
   // ── GPS detect ──────────────────────────────────────────────────
   const detectNearby = async () => {

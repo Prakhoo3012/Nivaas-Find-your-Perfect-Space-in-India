@@ -12,31 +12,43 @@ const AuthContext = createContext(null);
 const TOKEN_KEY = "accessToken";
 const USER_KEY = "nivaas_user";
 
+const hasSession = () =>
+  Boolean(localStorage.getItem(USER_KEY) && localStorage.getItem(TOKEN_KEY));
+
+const clearSession = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasSession);
+
   useEffect(() => {
-    const stored = localStorage.getItem(USER_KEY);
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!stored || !token) {
-      setLoading(false);
-      return;
-    }
+    if (!hasSession()) return;
 
     api
       .get("/users/current-user")
       .then((res) => {
-        console.log("User Data on load: ", res.data.data);
         const userData = res.data?.data || res.data?.user || res.data;
         setUser(userData);
       })
       .catch(() => {
         // Token invalid/expired — clear everything
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
+        clearSession();
         setUser(null);
       })
       .finally(() => setLoading(false));
+  }, []);
+
+  // ProtectedRoute sends the user to /auth once user is null
+  useEffect(() => {
+    const onExpired = () => {
+      clearSession();
+      setUser(null);
+    };
+    window.addEventListener("auth:expired", onExpired);
+    return () => window.removeEventListener("auth:expired", onExpired);
   }, []);
 
   // Accepts login(formObj) or login(email, password)
@@ -58,9 +70,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    const token = localStorage.getItem(TOKEN_KEY);
+    clearSession();
     setUser(null);
+    // Also revoke the refresh token; signing out locally must not wait for this
+    api
+      .post("/users/logout", null, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .catch(() => {});
   }, []);
 
   const updateUser = useCallback((patch) => {
@@ -100,6 +118,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");

@@ -45,6 +45,12 @@ const userSchema = new mongoose.Schema({
       default: null,
     },
 
+    city: { type: String, trim: true },
+    state: { type: String, trim: true },
+    about: { type: String, trim: true, maxlength: [500, "About cannot exceed 500 characters"] },
+
+    wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: "Property" }],
+
     // ─── Role ──────────────────────────────────────────────
     role: {
       type: String,
@@ -71,6 +77,14 @@ const userSchema = new mongoose.Schema({
   },
   {
     timestamps: true,
+    // Safety net: never serialize credentials into an API response
+    toJSON: {
+      transform: (_, ret) => {
+        delete ret.password;
+        delete ret.refreshToken;
+        return ret;
+      },
+    },
   });
 
 userSchema.pre("save", async function() {

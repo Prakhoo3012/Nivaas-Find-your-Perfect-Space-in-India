@@ -1,4 +1,4 @@
-function Topbar({ title, user, actions }) {
+function Topbar({ title, actions }) {
   return (
     <div
       style={{

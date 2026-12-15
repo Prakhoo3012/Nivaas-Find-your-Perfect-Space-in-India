@@ -34,6 +34,13 @@ const STATUS_CONFIG = {
     bg: "rgba(139,107,46,0.1)",
     border: "rgba(139,107,46,0.25)",
   },
+  payment_done: {
+    color: "#2E7D6B",
+    label: "Payment done",
+    dot: "#4FB89F",
+    bg: "rgba(46,125,107,0.1)",
+    border: "rgba(46,125,107,0.25)",
+  },
   completed: {
     color: "#4E7C5F",
     label: "Completed",
@@ -55,43 +62,6 @@ const STATUS_CONFIG = {
     bg: "rgba(139,64,64,0.1)",
     border: "rgba(139,64,64,0.25)",
   },
-};
-
-// ─── Mock booking fallback ─────────────────────────────────────
-const MOCK_BOOKING = {
-  _id: "664f2a1b3e9c8a001b2c3d4e",
-  status: "confirmed",
-  bookingType: "per_month",
-  checkIn: "2025-09-01",
-  checkOut: "2025-09-30",
-  createdAt: "2025-08-12T09:15:00Z",
-  guests: { adults: 2, children: 1 },
-  priceBreakdown: {
-    baseAmount: 14000,
-    cleaningFee: 800,
-    securityDeposit: 7000,
-    totalAmount: 21800,
-  },
-  property: {
-    _id: "prop_01",
-    title: "Sunlit Studio in Malviya Nagar",
-    propertyType: "flat",
-    location: { city: "Jaipur", state: "Rajasthan", area: "Malviya Nagar" },
-    pricing: { basePrice: 14000, priceType: "per_month" },
-    amenities: ["wifi", "ac", "parking", "power_backup", "hot_water"],
-    roomInfo: { areaSqFt: 480, bathrooms: 2, bedrooms: 2, totalRooms: 4 },
-    owner: {
-      fullName: "Anjali Mehra",
-      phone: "+91 98765 43210",
-      email: "anjali.mehra@example.com",
-    },
-  },
-  tenant: {
-    fullName: "Arjun Kumar",
-    email: "arjun.kumar@example.com",
-    phone: "+91 91234 56789",
-  },
-  review: null,
 };
 
 const AMENITY_META = {
@@ -359,7 +329,7 @@ function TimelineStep({ label, date, done, active, last }) {
 }
 
 // ─── Avatar circle ────────────────────────────────────────────
-function Avatar({ name, accent = "gold", size = 44 }) {
+function Avatar({ name, accent = "gold" }) {
   const colors = {
     gold: {
       bg: "rgba(200,169,110,0.12)",
@@ -384,14 +354,14 @@ function Avatar({ name, accent = "gold", size = 44 }) {
         width: 46,
         height: 46,
         borderRadius: "50%",
-        background: "rgba(192,90,40,0.12)",
-        border: "1.5px solid rgba(192,90,40,0.25)",
+        background: c.bg,
+        border: `1.5px solid ${c.border}`,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         fontFamily: "Cormorant Garamond, serif",
         fontSize: "1.1rem",
-        color: "var(--terracotta)",
+        color: c.text,
       }}
     >
       {initials(name)}
@@ -799,7 +769,7 @@ function RejectModal({ property, onConfirm, onClose, loading }) {
 export default function BookingDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { isTenant } = useAuth();
+  const { user } = useAuth();
 
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -812,6 +782,8 @@ export default function BookingDetailPage() {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [toast, setToast] = useState(null);
   const b = booking;
+  // Owners can also book other people's places, so go by this booking, not by account role
+  const isTenant = b?.tenant?._id === user._id;
 
   // ── Fetch ────────────────────────────────────────────────────
   useEffect(() => {
@@ -821,10 +793,9 @@ export default function BookingDetailPage() {
       try {
         const res = await api.get(`booking/get-booking/${id}`);
         const data = res.data?.data ?? res.data;
-        console.log("Data from Bill detail: ", data);
         if (!cancelled) setBooking(data);
       } catch {
-        if (!cancelled) setBooking(MOCK_BOOKING);
+        if (!cancelled) setBooking(null);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -854,6 +825,7 @@ export default function BookingDetailPage() {
           // Silently fail — backend can handle this via a cron job too
         });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [b?._id, b?.status, b?.checkOut]);
 
   // ── Toast ────────────────────────────────────────────────────
@@ -866,11 +838,9 @@ export default function BookingDetailPage() {
   const handleStatusAction = async (newStatus) => {
     setActionLoading(newStatus);
     try {
-      const res = await api.patch(`booking/update-status/${booking._id}`, {
+      await api.patch(`booking/update-status/${booking._id}`, {
         status: newStatus,
-        paymentStatus: "unpaid",
       });
-      console.log(res.data.data);
       setBooking((b) => ({ ...b, status: newStatus }));
       showToast(
         newStatus === "confirmed"
@@ -939,13 +909,32 @@ export default function BookingDetailPage() {
   const daysToGo = b
     ? Math.max(0, Math.round((new Date(b.checkIn) - new Date()) / 86400000))
     : 0;
-  const isOwner = !isTenant;
+  const isOwner = b?.owner?._id === user._id;
   const canCancel = ["pending", "confirmed"].includes(b?.status);
   const canReview = isTenant && b?.status === "completed" && !b?.review;
   const canOwnerAct = isOwner && b?.status === "pending";
-  const unitLabel = b?.bookingType?.includes("night") ? "night" : "month";
+  const isMonthly = b?.bookingType === "per_month";
+  const units = isMonthly ? (b.priceBreakdown?.numberOfMonths ?? nights / 30) : nights;
+  const unitLabel = b?.bookingType?.replace("per_", "") ?? "night";
+  const duration = `${Number(units.toFixed(2))} ${unitLabel}${units === 1 ? "" : "s"}`;
   const paymentDone =
     b?.paymentStatus === "paid" || b?.status === "payment_done";
+
+  const goToPayment = () =>
+    navigate("/payment", {
+      state: {
+        invoice: {
+          id: `INV-${b._id.slice(-6).toUpperCase()}`,
+          tenant: b.tenant?.fullName,
+          property: b.property?.title,
+          amount: b.priceBreakdown?.totalAmount ?? 0,
+          dueDate: fmtDate(b.checkIn),
+          status: "pending",
+          period: `${fmtDate(b.checkIn)} – ${fmtDate(b.checkOut)}`,
+          bookingId: b._id,
+        },
+      },
+    });
 
   // ── Timeline ─────────────────────────────────────────────────
   const timeline = b
@@ -1194,6 +1183,11 @@ export default function BookingDetailPage() {
               <SkeletonCard lines={3} />
             </div>
           </div>
+        ) : !b ? (
+          <p style={{ textAlign: "center", color: "var(--d-text2)", padding: "4rem 0" }}>
+            This booking could not be loaded. It may not exist, or you may not
+            have access to it.
+          </p>
         ) : (
           <div
             style={{
@@ -1383,20 +1377,7 @@ export default function BookingDetailPage() {
                     </div>
                     <button
                       onClick={() =>
-                        navigate("/payment", {
-                          state: {
-                            invoice: {
-                              id: `INV-${b._id?.slice(-6).toUpperCase()}`,
-                              tenant: b.tenant?.fullName,
-                              property: b.property?.title,
-                              amount: b.priceBreakdown?.totalAmount ?? 0,
-                              dueDate: fmtDate(b.checkIn),
-                              status: "pending",
-                              period: `${fmtDate(b.checkIn)} – ${fmtDate(b.checkOut)}`,
-                              bookingId: b._id,
-                            },
-                          },
-                        })
+                        goToPayment()
                       }
                       style={{
                         padding: "0.55rem 1.25rem",
@@ -1545,8 +1526,7 @@ export default function BookingDetailPage() {
                           marginBottom: 4,
                         }}
                       >
-                        {nights} {unitLabel}
-                        {nights > 1 ? "s" : ""}
+                        {duration}
                       </div>
                       <div
                         style={{
@@ -2179,13 +2159,13 @@ export default function BookingDetailPage() {
                 <CardHeader title="Price breakdown" />
                 <CardBody>
                   <InfoRow
-                    label={`${fmt(b.property?.pricing?.basePrice ?? 0)} × ${nights} ${unitLabel}${nights > 1 ? "s" : ""}`}
-                    value={fmt(b.priceBreakdown?.baseAmount ?? 0)}
+                    label={`${fmt(b.priceBreakdown?.basePrice ?? 0)} × ${duration}`}
+                    value={fmt(b.priceBreakdown?.baseAmount ?? Math.round(units * (b.priceBreakdown?.basePrice ?? 0)))}
                   />
-                  {b.priceBreakdown?.cleaningFee > 0 && (
+                  {isMonthly && b.priceBreakdown?.maintenanceCharges > 0 && (
                     <InfoRow
-                      label="Cleaning fee"
-                      value={fmt(b.priceBreakdown.cleaningFee)}
+                      label="Maintenance"
+                      value={fmt(b.priceBreakdown.maintenanceCharges)}
                     />
                   )}
                   {b.priceBreakdown?.securityDeposit > 0 && (
@@ -2254,7 +2234,7 @@ export default function BookingDetailPage() {
                   />
                   <InfoRow
                     label="Duration"
-                    value={`${nights} ${unitLabel}${nights > 1 ? "s" : ""}`}
+                    value={duration}
                   />
                   <InfoRow
                     label="Booking ID"
@@ -2275,6 +2255,7 @@ export default function BookingDetailPage() {
                     {[
                       "pending",
                       "confirmed",
+                      "payment_done",
                       "completed",
                       "cancelled",
                       "rejected",
@@ -2462,7 +2443,7 @@ export default function BookingDetailPage() {
 
                     {isTenant && b.status === "confirmed" && !paymentDone && (
                       <button
-                        onClick={() => navigate("/payment")}
+                        onClick={goToPayment}
                         style={{
                           padding: "0.65rem",
                           borderRadius: 9,

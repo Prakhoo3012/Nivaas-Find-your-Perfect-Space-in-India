@@ -1,8 +1,10 @@
 import { Router } from "express";
-import { review } from "../controllers/review.controller.js";
+import { createReview, getPropertyReviews } from "../controllers/review.controller.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.route("/create").post(review);
+router.route("/property/:id").get(getPropertyReviews);
+router.route("/create").post(verifyJWT, createReview);
 
 export default router

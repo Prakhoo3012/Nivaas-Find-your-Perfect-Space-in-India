@@ -106,12 +106,11 @@ paymentSchema.index({ status: 1, createdAt: -1 });
 // ─── Pre Save Middleware ───────────────────────────────────────
 
 // auto set paidAt and failedAt when status changes
-paymentSchema.pre("save", function (next) {
+paymentSchema.pre("save", function () {
   if (this.isModified("status")) {
     if (this.status === "success") this.paidAt = new Date();
     if (this.status === "failed")  this.failedAt = new Date();
   }
-  next();
 });
 
 const Payment = mongoose.model("Payment", paymentSchema);

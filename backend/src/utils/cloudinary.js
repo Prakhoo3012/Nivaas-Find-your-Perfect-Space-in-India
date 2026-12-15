@@ -23,7 +23,8 @@ const uploadOnCloudinary = async (localFilePath) => {
         fs.unlinkSync(localFilePath);
         return response;
     } catch (error) {
-        fs.unlinkSync(localFilePath); // Remove the locally saved temporary file as the upload operation got failed
+        console.error("Cloudinary upload failed:", error.message);
+        fs.rmSync(localFilePath, { force: true }); // Remove the temporary file as the upload failed
         return null;
     }
 }

@@ -1,4 +1,4 @@
-function StatCard({ label, value, sub, icon, accent = "var(--gold)" }) {
+function StatCard({ label, value, sub, icon }) {
   return (
     <div
       style={{

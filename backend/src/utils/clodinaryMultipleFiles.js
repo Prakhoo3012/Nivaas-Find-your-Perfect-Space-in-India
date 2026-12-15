@@ -27,8 +27,9 @@ const uploadMultipleOnCloudinary = async (localFilePaths) => {
                 };
 
             } catch (err) {
+                console.error("Cloudinary upload failed:", err.message);
                 // delete local file if failed
-                fs.unlinkSync(filePath);
+                fs.rmSync(filePath, { force: true });
                 return null;
             }
         });
