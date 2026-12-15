@@ -5,14 +5,9 @@ import { CONTACT_USER_FIELDS } from "../constants.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { assertDatesFree, assertStayAllowed, withPropertyLock } from "../utils/availability.js";
+import { DAYS_PER_MONTH, MS_PER_DAY, toDay, todayInIndia } from "../utils/dates.js";
 import { toReviewJSON } from "./review.controller.js";
-
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-const DAYS_PER_MONTH = 30;
-
-// Today's date in India as YYYY-MM-DD. Bookings store plain dates at midnight UTC.
-const todayInIndia = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-const toDay = (date) => date.toISOString().slice(0, 10);
 
 const createBooking = asyncHandler(async(req, res) => {
     const {propertyId, checkIn, checkOut, adults, children, specialRequests} = req.body ?? {}
@@ -39,6 +34,8 @@ const createBooking = asyncHandler(async(req, res) => {
     if(toDay(start) < todayInIndia()) {
         throw new ApiError(400, "Check-in date cannot be in the past")
     }
+    assertStayAllowed(property, start, end);
+    await assertDatesFree(property, start, end, "These dates are already booked. Please choose other dates.");
 
     // The price always comes from the listing, never from the request.
     // Part months are pro-rated by day, the same as on the property page.
@@ -114,9 +111,23 @@ const TRANSITIONS = {
     completed:    { by: ["owner", "tenant"], from: ["confirmed", "payment_done"] },
 };
 
+// Several tenants may ask for the same dates, so check again when the owner picks one
+const confirmBooking = (bookingId, propertyId) => withPropertyLock(propertyId, async () => {
+    const [booking, property] = await Promise.all([Booking.findById(bookingId), Property.findById(propertyId)]);
+    if(booking.status !== "pending") {
+        throw new ApiError(409, `A ${booking.status} booking cannot be changed to confirmed`)
+    }
+    if(!property || property.status === "deleted") {
+        throw new ApiError(409, "This listing has been deleted")
+    }
+    await assertDatesFree(property, booking.checkIn, booking.checkOut, "You have already confirmed another booking for these dates");
+    booking.status = "confirmed";
+    return booking.save();
+})
+
 const updateStatus = asyncHandler(async(req, res) => {
     const {status, paymentStatus} = req.body ?? {};
-    const booking = await Booking.findById(req.params.id);
+    let booking = await Booking.findById(req.params.id);
     if(!booking) {
         throw new ApiError(404, "Booking not found")
     }
@@ -152,7 +163,11 @@ const updateStatus = asyncHandler(async(req, res) => {
             throw new ApiError(409, "A stay can only be completed after check-out")
         }
 
-        booking.status = status;
+        if(status === "confirmed") {
+            booking = await confirmBooking(booking._id, booking.property);
+        } else {
+            booking.status = status;
+        }
         // TODO: payments are simulated. Before going live, set this only after verifying
         // the payment with a gateway (e.g. the Razorpay signature), not on the tenant's word.
         if(status === "payment_done") booking.paymentStatus = "paid";

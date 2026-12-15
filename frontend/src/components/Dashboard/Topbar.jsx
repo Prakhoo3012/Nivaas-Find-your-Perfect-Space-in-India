@@ -1,6 +1,7 @@
 function Topbar({ title, actions }) {
   return (
     <div
+      className="dash-topbar"
       style={{
         height: 56,
         borderBottom: "1px solid var(--d-border)",

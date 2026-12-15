@@ -139,8 +139,8 @@ const propertySchema = new mongoose.Schema(
     availability: {
       isAvailable: { type: Boolean, default: true },
       availableFrom: { type: Date, default: Date.now },
-      minimumStay: { type: Number, default: 1 }, // in months
-      maximumStay: { type: Number },             // in months
+      minimumStay: { type: Number, default: 1 }, // in months when priced per month, otherwise nights
+      maximumStay: { type: Number },             // same unit
     },
 
     // ─── Ratings (cached values) ─────────────────────────────
@@ -154,6 +154,12 @@ const propertySchema = new mongoose.Schema(
       type: String,
       enum: AVAILABILITY_STATUS,
       default: "active",
+    },
+
+    // Held for a moment while a booking is confirmed, see withPropertyLock
+    bookingLock: {
+      type: { token: String, expiresAt: Date },
+      select: false,
     },
 
     // ─── Owner ──────────────────────────────────────────────

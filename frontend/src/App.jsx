@@ -4,8 +4,10 @@ import "./styles/global.css";
 import "./styles/app.css";
 import "./styles/tenant.css";
 import "./styles/main.css";
+import "./styles/responsive.css";
 
 import ProtectedRoute from "./components/common/ProtectedRoute";
+import ComingSoonToast from "./components/common/ComingSoonToast";
 import HomePage from "./pages/HomePage";
 
 // Other pages load on demand to keep the first visit fast
@@ -113,6 +115,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
+      <ComingSoonToast />
     </BrowserRouter>
   );
 }

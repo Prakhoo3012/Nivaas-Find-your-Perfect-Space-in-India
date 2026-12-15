@@ -435,6 +435,7 @@ export default function PropertyReviewPage() {
 
       {/* ── Body ────────────────────────────────────────────────── */}
       <div
+        className="stack-phone"
         style={{
           maxWidth: 980,
           margin: "0 auto",

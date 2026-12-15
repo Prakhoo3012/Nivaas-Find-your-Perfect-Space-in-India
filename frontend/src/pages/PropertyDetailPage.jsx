@@ -1,10 +1,13 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getListingById, toggleWishlist } from "../api/listings";
 import { fmt, fmtDate } from "../utils/helpers";
 import { AMENITY_DETAIL_LABELS } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
+import PhotoGallery from "../components/PropertyDetailsPage/PhotoGallery";
+import { checkStay, stayLabel } from "../utils/stay";
+import { comingSoon } from "../utils/comingSoon";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -81,6 +84,8 @@ export default function PropertyDetailPage() {
   const [scrolled, setScrolled] = useState(false);
   const wishlisted = (user?.wishlist ?? []).includes(id);
   const [expanded, setExpanded] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(false);
+  const closePhotos = useCallback(() => setShowPhotos(false), []);
   const [guests, setGuests] = useState(2);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -135,6 +140,9 @@ export default function PropertyDetailPage() {
     });
   }, [listing, totalDays]);
 
+  const stayProblem = listing ? checkStay(listing, checkIn, checkOut) : null;
+  const unavailable = listing && listing.status !== "active";
+
   const priceHeaderLabel = listing
     ? `${fmt(listing.pricing.basePrice)} / ${listing.pricing.priceType.replace("per_", "")}`
     : "";
@@ -158,6 +166,10 @@ export default function PropertyDetailPage() {
     }
     if (!user) {
       navigate("/auth");
+      return;
+    }
+    if (stayProblem) {
+      addToast(stayProblem, "error");
       return;
     }
     try {
@@ -220,6 +232,22 @@ export default function PropertyDetailPage() {
     );
   }
 
+  const images = listing.images ?? [];
+  const { availableFrom, minimumStay, maximumStay } = listing.availability ?? {};
+  const { priceType } = listing.pricing;
+  const today = new Date().toLocaleDateString("en-CA");
+  const opensLater = availableFrom?.slice(0, 10) > today;
+  const firstDay = opensLater ? availableFrom.slice(0, 10) : today;
+  const stayRules = [
+    opensLater && `Available from ${fmtDate(availableFrom)}`,
+    minimumStay && `Minimum stay: ${stayLabel(minimumStay, priceType)}`,
+    maximumStay && `Maximum stay: ${stayLabel(maximumStay, priceType)}`,
+    listing.bookedRanges?.length > 0 &&
+      `Already booked: ${listing.bookedRanges
+        .map((r) => `${fmtDate(r.checkIn)} – ${fmtDate(r.checkOut)}`)
+        .join(", ")}`,
+  ].filter(Boolean);
+
   return (
     <div className="detail-root">
       {/* ── Navbar ─────────────────────────────────────────── */}
@@ -279,14 +307,22 @@ export default function PropertyDetailPage() {
         className="gallery-wrap"
         style={{ paddingTop: "1.5rem", marginBottom: "2rem" }}
       >
-        <div className="gallery-grid">
+        <div className={`gallery-grid photos-${Math.max(1, Math.min(images.length, 3))}`}>
           <div className="gallery-main">
-            <img src={listing.images[0].url} className="gallery-img" />
-            <button className="gallery-all-btn">Show all photos</button>
+            {images.length > 0 ? (
+              <>
+                <img src={images[0].url} alt={listing.title} className="gallery-img" />
+                <button className="gallery-all-btn" onClick={() => setShowPhotos(true)}>
+                  Show all photos
+                </button>
+              </>
+            ) : (
+              <div className="map-placeholder" style={{ height: "100%" }}>No photos yet</div>
+            )}
           </div>
-          {listing?.images?.slice(1, 3).map((img, i) => (
+          {images.slice(1, 3).map((img, i) => (
             <div key={i} className="gallery-thumb">
-              <img src={img.url} className="gallery-img" />
+              <img src={img.url} alt={`${listing.title}, photo ${i + 2}`} className="gallery-img" />
             </div>
           ))}
         </div>
@@ -314,7 +350,7 @@ export default function PropertyDetailPage() {
               {listing.location?.address && `${listing.location.address}, `}
               {listing.location?.city}, {listing.location?.state}
             </div>
-            <span className="meta-dot" />
+            {listing.ratings?.count > 0 && <span className="meta-dot" />}
             {listing.ratings?.count > 0 && (
               <div className="rating-badge">
                 <svg
@@ -343,8 +379,8 @@ export default function PropertyDetailPage() {
               },
               { label: "Bathrooms", value: listing.roomInfo?.bathrooms ?? "—" },
               {
-                label: "Max Guests",
-                value: listing.roomInfo?.maxGuests ?? "—",
+                label: "Floor",
+                value: listing.roomInfo?.floorNumber || "Ground",
               },
               { label: "Sq. ft.", value: listing.roomInfo?.areaSqFt ?? "—" },
             ].map((f) => (
@@ -364,12 +400,14 @@ export default function PropertyDetailPage() {
               <p className={`description-text${expanded ? "" : " clamped"}`}>
                 {listing.description}
               </p>
-              <button
-                className="read-more-btn"
-                onClick={() => setExpanded((e) => !e)}
-              >
-                {expanded ? "Show less ↑" : "Read more ↓"}
-              </button>
+              {(listing.description.length > 280 || listing.description.split("\n").length > 4) && (
+                <button
+                  className="read-more-btn"
+                  onClick={() => setExpanded((e) => !e)}
+                >
+                  {expanded ? "Show less ↑" : "Read more ↓"}
+                </button>
+              )}
               <div className="section-divider" />
             </>
           )}
@@ -430,16 +468,16 @@ export default function PropertyDetailPage() {
                 <div className="owner-stats">
                   {[
                     {
-                      val: listing.owner?.responseRate || "—",
-                      label: "Response rate",
+                      val: listing.ownerListings,
+                      label: listing.ownerListings === 1 ? "Active listing" : "Active listings",
                     },
                     {
-                      val: listing.owner.responseTime || "—",
-                      label: "Response time",
+                      val: new Date(listing.owner.createdAt).getFullYear(),
+                      label: "Joined Nivaas",
                     },
                     {
-                      val: listing.owner.totalListings || "—",
-                      label: "Listings",
+                      val: listing.owner.isVerified ? "Yes" : "Not yet",
+                      label: "ID verified",
                     },
                   ].map((s, i) => (
                     <div key={i} className="owner-stat">
@@ -448,7 +486,7 @@ export default function PropertyDetailPage() {
                     </div>
                   ))}
                 </div>
-                <button className="contact-owner-btn">Message owner</button>
+                <button className="contact-owner-btn" onClick={() => comingSoon("Messaging owners")}>Message owner</button>
               </div>
               <div className="section-divider" />
             </>
@@ -583,11 +621,7 @@ export default function PropertyDetailPage() {
                   Request sent!
                 </div>
                 <p style={{ fontSize: "0.82rem", color: "var(--stone)" }}>
-                  The owner will respond{" "}
-                  {listing.owner?.responseTime
-                    ? `within ${listing.owner.responseTime}`
-                    : "shortly"}
-                  .
+                  The owner can now accept or reject your request.
                 </p>
                 <p style={{ fontSize: "0.82rem", color: "var(--stone)" }}>
                   Visit your dashboard
@@ -623,7 +657,7 @@ export default function PropertyDetailPage() {
                       <div className="date-field-label">Check in</div>
                       <input
                         type="date"
-                        min={new Date().toLocaleDateString("en-CA")}
+                        min={firstDay}
                         value={checkIn}
                         onChange={(e) => setCheckIn(e.target.value)}
                       />
@@ -632,13 +666,24 @@ export default function PropertyDetailPage() {
                       <div className="date-field-label">Check out</div>
                       <input
                         type="date"
-                        min={checkIn || new Date().toLocaleDateString("en-CA")}
+                        min={checkIn || firstDay}
                         value={checkOut}
                         onChange={(e) => setCheckOut(e.target.value)}
                       />
                     </div>
                   </div>
                 </div>
+
+                {stayRules.length > 0 && (
+                  <ul className="stay-rules">
+                    {stayRules.map((rule) => (
+                      <li key={rule}>{rule}</li>
+                    ))}
+                  </ul>
+                )}
+                {stayProblem && (
+                  <p className="stay-problem" role="alert">{stayProblem}</p>
+                )}
 
                 {/* guests */}
                 <div className="guests-field">
@@ -661,7 +706,7 @@ export default function PropertyDetailPage() {
                     <span className="counter-val">{guests}</span>
                     <button
                       className="counter-btn"
-                      disabled={guests >= (listing.roomInfo?.maxGuests || 10)}
+                      disabled={guests >= 10}
                       onClick={() => setGuests((g) => g + 1)}
                     >
                       +
@@ -699,7 +744,7 @@ export default function PropertyDetailPage() {
                 <button
                   className="book-btn"
                   onClick={handleBook}
-                  disabled={booking || !calc}
+                  disabled={booking || !calc || Boolean(stayProblem) || unavailable}
                 >
                   {booking ? (
                     <>
@@ -716,7 +761,7 @@ export default function PropertyDetailPage() {
                       Processing…
                     </>
                   ) : (
-                    "Request to book"
+                    unavailable ? "Not available right now" : "Request to book"
                   )}
                 </button>
                 <p className="book-note">You won't be charged yet</p>
@@ -744,6 +789,10 @@ export default function PropertyDetailPage() {
           </div>
         </div>
       </div>
+
+      {showPhotos && (
+        <PhotoGallery images={images} title={listing.title} onClose={closePhotos} />
+      )}
 
       {/* ── Toasts ───────────────────────────────────────────── */}
       <div className="detail-toast-wrap">

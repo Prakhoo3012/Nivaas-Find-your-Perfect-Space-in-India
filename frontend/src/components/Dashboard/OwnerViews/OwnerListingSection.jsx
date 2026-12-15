@@ -1,15 +1,40 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Section } from "../Section";
 import { FilterTabs } from "../FilterTabs";
 import { EmptyState } from "../EmptyState";
 import { fmt } from "../../../utils/helpers";
 import { SmBtn } from "../SmBtn";
+import { deleteListing } from "../../../api/listings";
+import ConfirmDialog from "../../common/ConfirmDialog";
 
-function OwnerListingsSection({ listings }) {
+function OwnerListingsSection({ listings, onDeleted }) {
+  const [deleting, setDeleting] = useState(null); // the listing being confirmed
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const closeDialog = useCallback(() => {
+    setDeleting(null);
+    setError("");
+  }, []);
+
+  const handleDelete = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteListing(deleting._id);
+      closeDialog();
+      onDeleted();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not delete the listing. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
-  const types = ["all", "flat", "pg", "room", "hostel", "villa"];
+  const types = ["all", "flat", "pg", "room", "hostel", "house", "villa"];
   const filtered =
     filter === "all"
       ? listings
@@ -28,8 +53,10 @@ function OwnerListingsSection({ listings }) {
         filtered.map((l) => (
           <div
             key={l._id}
+            className="listing-row"
             style={{
               display: "flex",
+              flexWrap: "wrap",
               alignItems: "center",
               gap: "0.875rem",
               padding: "0.875rem 0",
@@ -80,7 +107,8 @@ function OwnerListingsSection({ listings }) {
                   `📍 ${l.location.city}`,
                   `${l.propertyType.toUpperCase()}`,
                   `${l.roomInfo.availableRooms} room(s)`,
-                ].map((m) => (
+                  l.status !== "active" && (l.status === "rented" ? "🔑 Rented" : "⏸️ Inactive"),
+                ].filter(Boolean).map((m) => (
                   <span
                     key={m}
                     style={{ fontSize: "0.7rem", color: "var(--d-text3)" }}
@@ -140,10 +168,26 @@ function OwnerListingsSection({ listings }) {
                 >
                   View
                 </SmBtn>
+                <SmBtn danger onClick={() => setDeleting(l)}>
+                  Delete
+                </SmBtn>
               </div>
             </div>
           </div>
         ))
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this listing?"
+          confirmLabel="Delete listing"
+          busy={busy}
+          error={error}
+          onConfirm={handleDelete}
+          onCancel={closeDialog}
+        >
+          <strong>{deleting.title}</strong> will disappear from the site and any pending requests for
+          it will be rejected. Past bookings stay in your history. This cannot be undone.
+        </ConfirmDialog>
       )}
     </Section>
   );

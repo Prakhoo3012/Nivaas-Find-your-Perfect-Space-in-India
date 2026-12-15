@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getDashboardData } from "../api/listings";
-import { fmt } from "../utils/helpers";
+import { fmt, scrollToSection } from "../utils/helpers";
+import { comingSoon } from "../utils/comingSoon";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axiosInstance";
 
@@ -56,8 +57,7 @@ function Toast({ toasts }) {
 }
 
 // ─── PERSONAL INFO SECTION ────────────────────────────────────
-function PersonalInfo({ user, addToast, updateUser }) {
-  const [editing, setEditing] = useState(false);
+function PersonalInfo({ user, addToast, updateUser, editing, setEditing }) {
   const [saving, setSaving] = useState(false);
   const toForm = () => ({
     fullName: user.fullName,
@@ -95,7 +95,7 @@ function PersonalInfo({ user, addToast, updateUser }) {
   };
 
   return (
-    <div className="up-section">
+    <div className="up-section" id="personal-info">
       <div className="up-section-head">
         <span className="up-section-title">Personal information</span>
         {!editing && (
@@ -135,7 +135,7 @@ function PersonalInfo({ user, addToast, updateUser }) {
                 disabled={!editing}
                 style={{ paddingRight: "2.5rem" }}
               />
-              {user.verified && (
+              {user.isVerified && (
                 <span className="up-input-icon" title="Verified">
                   <svg
                     width="14"
@@ -376,8 +376,8 @@ function SecuritySection({ addToast }) {
               <div className="up-pref-desc">{item.desc}</div>
             </div>
             <Toggle
-              on={item.key === "loginNotif"}
-              onToggle={() => addToast("Settings saved", "success")}
+              on={false}
+              onToggle={() => comingSoon(item.title)}
             />
           </div>
         ))}
@@ -387,20 +387,7 @@ function SecuritySection({ addToast }) {
 }
 
 // ─── PREFERENCES SECTION ──────────────────────────────────────
-function PreferencesSection({ addToast }) {
-  const [prefs, setPrefs] = useState({
-    emailBooking: true,
-    emailPromo: false,
-    smsAlerts: true,
-    pushNotif: true,
-    newsletter: false,
-    darkMode: true,
-  });
-  const toggle = (k) => {
-    setPrefs((p) => ({ ...p, [k]: !p[k] }));
-    addToast("Preference saved", "success");
-  };
-
+function PreferencesSection() {
   const items = [
     {
       key: "emailBooking",
@@ -441,7 +428,7 @@ function PreferencesSection({ addToast }) {
               <div className="up-pref-title">{item.label}</div>
               <div className="up-pref-desc">{item.desc}</div>
             </div>
-            <Toggle on={prefs[item.key]} onToggle={() => toggle(item.key)} />
+            <Toggle on={false} onToggle={() => comingSoon(item.label)} />
           </div>
         ))}
       </div>
@@ -450,16 +437,16 @@ function PreferencesSection({ addToast }) {
 }
 
 // ─── VERIFICATION SECTION ─────────────────────────────────────
-function VerificationSection({ addToast }) {
+function VerificationSection({ isVerified }) {
+  const status = isVerified ? "verified" : "unverified";
   const docs = [
-    { label: "Email address", status: "verified", icon: "✉️" },
-    { label: "Phone number", status: "verified", icon: "📱" },
-    { label: "Aadhaar card", status: "pending", icon: "🪪" },
-    { label: "PAN card", status: "unverified", icon: "📄" },
+    { label: "Email address", status, icon: "✉️" },
+    { label: "Phone number", status, icon: "📱" },
+    { label: "Aadhaar card", status, icon: "🪪" },
+    { label: "PAN card", status, icon: "📄" },
   ];
   const colors = {
     verified: "var(--d-green)",
-    pending: "#C4912A",
     unverified: "var(--d-text3)",
   };
 
@@ -477,8 +464,9 @@ function VerificationSection({ addToast }) {
             lineHeight: 1.6,
           }}
         >
-          Verified profiles get priority access to premium listings and build
-          trust with property owners.
+          {isVerified
+            ? "Your identity is verified."
+            : "Verification is not open yet. It will help owners and tenants trust each other."}
         </p>
         {docs.map((doc) => (
           <div key={doc.label} className="up-pref-item">
@@ -503,17 +491,10 @@ function VerificationSection({ addToast }) {
             </div>
             {doc.status !== "verified" && (
               <button
-                className={`td-btn-sm ${doc.status === "pending" ? "" : "primary"}`}
-                onClick={() =>
-                  addToast(
-                    doc.status === "pending"
-                      ? "Document under review"
-                      : "Upload initiated",
-                    "success",
-                  )
-                }
+                className="td-btn-sm primary"
+                onClick={() => comingSoon(`${doc.label} verification`)}
               >
-                {doc.status === "pending" ? "Under review" : "Verify now"}
+                Verify now
               </button>
             )}
           </div>
@@ -629,8 +610,8 @@ function ProfileSidebar({ profile, bookings }) {
         <div className="up-quick-head">Quick actions</div>
         {[
           { label: "Browse listings", action: () => navigate("/") },
-          { label: "My bookings", action: () => navigate("/smart-dashboard") },
-          { label: "My wishlist", action: () => navigate("/smart-dashboard") },
+          { label: "My bookings", action: () => navigate("/smart-dashboard?tab=bookings") },
+          { label: "My wishlist", action: () => navigate("/smart-dashboard?tab=wishlist") },
         ].map((item) => (
           <div
             key={item.label}
@@ -659,7 +640,7 @@ function ProfileSidebar({ profile, bookings }) {
         <div className="up-danger-desc">
           Once you delete your account, there is no going back.
         </div>
-        <button className="up-danger-btn">Delete account</button>
+        <button className="up-danger-btn" onClick={() => comingSoon("Deleting your account")}>Delete account</button>
       </div>
     </div>
   );
@@ -672,6 +653,31 @@ export default function UserProfilePage() {
   const navigate = useNavigate();
   const [toasts, setToasts] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [editing, setEditing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const photoInput = useRef(null);
+
+  const handlePhoto = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      addToast("Please choose a photo under 10 MB", "error");
+      return;
+    }
+    setUploading(true);
+    try {
+      const data = new FormData();
+      data.append("avatar", file);
+      const res = await api.patch("/users/avatar", data);
+      updateUser(res.data.data);
+      addToast("Photo updated!");
+    } catch (err) {
+      addToast(err.response?.data?.message || "Could not update your photo.", "error");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   useEffect(() => {
     getDashboardData()
@@ -757,7 +763,19 @@ export default function UserProfilePage() {
                 user?.initials || user?.fullName?.slice(0, 2).toUpperCase()
               )}
             </div>
-            <button className="up-avatar-edit" title="Change photo">
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={handlePhoto}
+            />
+            <button
+              className="up-avatar-edit"
+              title={uploading ? "Uploading…" : "Change photo"}
+              disabled={uploading}
+              onClick={() => photoInput.current.click()}
+            >
               <svg
                 width="11"
                 height="11"
@@ -811,7 +829,13 @@ export default function UserProfilePage() {
               ))}
             </div>
           </div>
-          <button className="up-edit-btn" onClick={() => {}}>
+          <button
+            className="up-edit-btn"
+            onClick={() => {
+              setEditing(true);
+              scrollToSection("personal-info");
+            }}
+          >
             <svg
               width="12"
               height="12"
@@ -835,10 +859,12 @@ export default function UserProfilePage() {
               user={user}
               addToast={addToast}
               updateUser={updateUser}
+              editing={editing}
+              setEditing={setEditing}
             />
             <SecuritySection addToast={addToast} />
-            <VerificationSection addToast={addToast} />
-            <PreferencesSection addToast={addToast} />
+            <VerificationSection isVerified={user.isVerified} />
+            <PreferencesSection />
           </div>
 
           {/* Right sidebar */}

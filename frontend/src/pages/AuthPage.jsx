@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/axiosInstance";
+import { comingSoon } from "../utils/comingSoon";
 
 function EyeIcon({ open }) {
   return open ? (
@@ -645,7 +646,7 @@ function RegisterForm() {
           onChange={(e) => set("agreed", e.target.checked)}
         />
         <span className="form-check-label">
-          I agree to the <a>Terms of Service</a> and <a>Privacy Policy</a>
+          I agree to the <a onClick={(e) => { e.preventDefault(); comingSoon("Terms of Service"); }}>Terms of Service</a> and <a onClick={(e) => { e.preventDefault(); comingSoon("Privacy Policy"); }}>Privacy Policy</a>
           {errors.agreed && (
             <span style={{ color: "#C94040", display: "block", marginTop: 2 }}>
               {errors.agreed}
@@ -734,15 +735,15 @@ export default function AuthPage() {
             space
           </h1>
           <p className="auth-left-desc">
-            Thousands of verified rooms, PGs, flats and houses — curated for
-            modern living across India.
+            Rooms, PGs, flats and houses across India, rented directly from
+            their owners.
           </p>
         </div>
         <div className="auth-left-stats">
           {[
-            ["12k+", "Listings"],
-            ["48+", "Cities"],
-            ["98%", "Verified"],
+            ["₹0", "Brokerage"],
+            ["Free", "To list"],
+            ["Direct", "From owners"],
           ].map(([n, l]) => (
             <div className="auth-stat" key={l}>
               <span className="auth-stat-num">{n}</span>

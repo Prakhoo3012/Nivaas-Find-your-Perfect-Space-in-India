@@ -1,10 +1,12 @@
 function RoleBanner({ isTenant, isVerified }) {
   return (
     <div
+      className="dash-topbar"
       style={{
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        gap: "0.75rem",
         padding: "0.6rem 1.75rem",
         fontSize: "0.72rem",
         background: isTenant

@@ -1,10 +1,14 @@
 import { AMENITIES, AVAILABILITY_STATUS, FURNISHING_STATUS, GENDER, PRICE_TYPE, PROPERTY_TYPE, PUBLIC_USER_FIELDS } from "../constants.js";
+import Booking from "../models/booking.model.js";
 import  Property  from "../models/property.model.js";
 import Review from "../models/review.model.js";
 import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js"
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { getBookedRanges, HOLDING_STATUSES, withPropertyLock } from "../utils/availability.js";
+import { todayInIndia } from "../utils/dates.js";
+import { MAX_IMAGES } from "../middlewares/multer.middleware.js";
 import { uploadMultipleOnCloudinary } from "../utils/clodinaryMultipleFiles.js";
 import { deleteFromCloudinary } from "../utils/cloudinaryDeleteM_Files.js";
 import geocoder from "../utils/geocoder.js";
@@ -12,7 +16,7 @@ import { toReviewJSON } from "./review.controller.js";
 
 const isBlank = (value) => value === undefined || value === null || String(value).trim() === "";
 
-const validateProperty = ({ title, description, pricing, propertyType, furnishingStatus, gender, location, amenities, status }) => {
+const validateProperty = ({ title, description, pricing, propertyType, furnishingStatus, gender, location, amenities, availability, status }) => {
     const required = [
         title, description, pricing?.basePrice,
         location?.address, location?.city, location?.state, location?.country, location?.pincode,
@@ -26,7 +30,8 @@ const validateProperty = ({ title, description, pricing, propertyType, furnishin
         ["Property Type", propertyType, PROPERTY_TYPE],
         ["Furnishing Status", furnishingStatus, FURNISHING_STATUS],
         ["Gender", gender, GENDER],
-        ["Status", status, AVAILABILITY_STATUS],
+        // Deleting has its own route, which checks for upcoming bookings first
+        ["Status", status, AVAILABILITY_STATUS.filter((s) => s !== "deleted")],
     ];
     for (const [label, value, allowed] of enums) {
         if (value && !allowed.includes(value)) {
@@ -37,6 +42,16 @@ const validateProperty = ({ title, description, pricing, propertyType, furnishin
     const invalidAmenities = (amenities ?? []).filter((a) => !AMENITIES.includes(a));
     if (invalidAmenities.length > 0) {
         throw new ApiError(400, `Invalid amenities: ${invalidAmenities.join(", ")}`)
+    }
+
+    const { minimumStay, maximumStay } = availability ?? {};
+    for (const stay of [minimumStay, maximumStay]) {
+        if (!isBlank(stay) && !(Number.isInteger(Number(stay)) && Number(stay) >= 1)) {
+            throw new ApiError(400, "Minimum and maximum stay must be whole numbers of 1 or more")
+        }
+    }
+    if (!isBlank(minimumStay) && !isBlank(maximumStay) && Number(maximumStay) < Number(minimumStay)) {
+        throw new ApiError(400, "Maximum stay cannot be shorter than minimum stay")
     }
 }
 
@@ -56,7 +71,7 @@ const pickLocation = ({ address, city, state, country, pincode, landmark }) => (
 
 const getOwnedProperty = async (id, userId) => {
     const property = await Property.findById(id);
-    if (!property) {
+    if (!property || property.status === "deleted") {
         throw new ApiError(404, "Property not found")
     }
     if (!property.owner.equals(userId)) {
@@ -127,16 +142,20 @@ const getAllProperties = asyncHandler(async (req, res) => {
 const getPropertyById = asyncHandler(async(req, res) => {
     const property = await Property.findById(req.params.id).populate("owner", PUBLIC_USER_FIELDS)
 
-    if(!property) {
+    if(!property || property.status === "deleted") {
         throw new ApiError(404, "Property not found")
     }
 
-    const reviews = await Review.find({ property: property._id, status: "active" })
-        .sort({ createdAt: -1 })
-        .populate("tenant", "fullName avatar");
+    const [reviews, bookedRanges, ownerListings] = await Promise.all([
+        Review.find({ property: property._id, status: "active" })
+            .sort({ createdAt: -1 })
+            .populate("tenant", "fullName avatar"),
+        getBookedRanges(property),
+        Property.countDocuments({ owner: property.owner, status: "active" }),
+    ]);
 
     return res.status(200).json(
-        new ApiResponse(200, { ...property.toJSON(), reviews: reviews.map(toReviewJSON) }, "Property Found")
+        new ApiResponse(200, { ...property.toJSON(), reviews: reviews.map(toReviewJSON), bookedRanges, ownerListings }, "Property Found")
     )
 })
 
@@ -168,29 +187,71 @@ const updatePropertyInfo = asyncHandler(async (req, res) => {
 const updatePropertyImages = asyncHandler(async(req, res) => {
     const property = await getOwnedProperty(req.params.id, req.user._id);
 
-    const newImages = (req.files ?? []).map((file) => file.path)
-    if(newImages.length === 0) {
-        throw new ApiError(400, "Images are required")
+    // `keep` lists the ids of the current photos to keep, in display order. Without it, all stay.
+    const current = property.toObject().images;
+    let kept = current;
+    if(req.body?.keep !== undefined) {
+        let ids;
+        try {
+            ids = JSON.parse(req.body.keep);
+        } catch {
+            ids = null;
+        }
+        if(!Array.isArray(ids)) {
+            throw new ApiError(400, "keep must be a list of photo ids")
+        }
+        kept = [...new Set(ids)].map((id) => current.find((img) => img._id.equals(id)));
+        if(kept.includes(undefined)) {
+            throw new ApiError(400, "A photo to keep does not belong to this listing")
+        }
     }
 
-    // Upload first, so a failed upload never leaves the listing without photos
+    const newImages = (req.files ?? []).map((file) => file.path)
+    const total = kept.length + newImages.length;
+    if(total < 1 || total > MAX_IMAGES) {
+        throw new ApiError(400, `A listing needs between 1 and ${MAX_IMAGES} photos`)
+    }
+
+    // Upload first, so a failed upload never loses the photos being replaced
     const uploadedImages = await uploadMultipleOnCloudinary(newImages);
-    if(uploadedImages.length === 0) {
+    if(uploadedImages.length < newImages.length) {
+        await deleteFromCloudinary(uploadedImages);
         throw new ApiError(502, "Image upload failed, please try again")
     }
 
-    const oldImages = property.toObject().images;
-    property.images = uploadedImages;
+    property.images = [...kept, ...uploadedImages];
     await property.save();
-    await deleteFromCloudinary(oldImages);
+    // Sample listings use photos that are not on Cloudinary
+    await deleteFromCloudinary(current.filter((img) => img.public_id && !kept.includes(img)));
 
     return res
     .status(200)
-    .json(new ApiResponse(200, property, "Images are uploaded Successfully"))
+    .json(new ApiResponse(200, property, "Photos updated"))
+})
+
+// Bookings and reviews still refer to the listing, so it is hidden rather than erased
+const deleteProperty = asyncHandler(async(req, res) => {
+    const { _id } = await getOwnedProperty(req.params.id, req.user._id);
+
+    await withPropertyLock(_id, async () => {
+        const upcoming = await Booking.exists({
+            property: _id,
+            status: { $in: HOLDING_STATUSES },
+            checkOut: { $gt: new Date(todayInIndia()) },
+        });
+        if(upcoming) {
+            throw new ApiError(409, "This listing has a confirmed booking. Cancel it or wait until the stay ends, then delete the listing.")
+        }
+        await Property.updateOne({ _id }, { $set: { status: "deleted" } });
+    });
+    await Booking.updateMany({ property: _id, status: "pending" }, { $set: { status: "rejected" } });
+    await User.updateMany({ wishlist: _id }, { $pull: { wishlist: _id } });
+
+    return res.status(200).json(new ApiResponse(200, { _id }, "Listing deleted"))
 })
 
 const getMyListings = asyncHandler(async(req, res) => {
-    const myListings = await Property.find({owner: req.user._id}).sort({createdAt: -1})
+    const myListings = await Property.find({owner: req.user._id, status: { $ne: "deleted" }}).sort({createdAt: -1})
 
     return res
     .status(200)
@@ -203,5 +264,6 @@ export {
     getPropertyById,
     updatePropertyInfo,
     updatePropertyImages,
+    deleteProperty,
     getMyListings,
 }

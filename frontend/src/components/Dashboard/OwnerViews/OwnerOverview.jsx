@@ -4,12 +4,15 @@ import { OwnerBookingsSection } from "./OwnerBookingSection";
 import { OwnerListingsSection } from "./OwnerListingSection";
 import { OwnerRequestsSection } from "./OwnerRequestsSection";
 
-function OwnerOverview({ listings, requests, bookings }) {
+function OwnerOverview({ listings, requests, bookings, onListingDeleted }) {
   const confirmed = Object.values(requests || {}).filter((r) => r.status === "confirmed" || r.status === "payment_done").length;
   const revenue = Object.values(requests || {})
     .filter(b => ["payment_done", "completed"].includes(b.status))
     .reduce((s, b) => s + b.priceBreakdown.totalAmount, 0);
   const pending = Object.values(requests || {}).filter((b) => b.status === "pending").length;
+
+  const reviewCount = listings.reduce((n, l) => n + l.ratings.count, 0);
+  const avgRating = listings.reduce((sum, l) => sum + l.ratings.average * l.ratings.count, 0) / reviewCount;
 
   const thisMonth = listings.filter((l) => {
     const d = new Date(l.createdAt);
@@ -50,19 +53,19 @@ function OwnerOverview({ listings, requests, bookings }) {
         <StatCard
           label="Revenue"
           value={fmt(revenue)}
-          sub="From completed bookings"
+          sub="From paid and completed bookings"
           icon="💰"
           accent="var(--gold)"
         />
         <StatCard
           label="Avg. rating"
-          value="4.7"
-          sub="Across all listings"
+          value={reviewCount > 0 ? avgRating.toFixed(1) : "—"}
+          sub={reviewCount > 0 ? `From ${reviewCount} review${reviewCount === 1 ? "" : "s"}` : "No reviews yet"}
           icon="⭐"
           accent="var(--gold)"
         />
       </div>
-      <OwnerListingsSection listings={listings} />
+      <OwnerListingsSection listings={listings} onDeleted={onListingDeleted} />
       <OwnerRequestsSection allRequests={requests} />
       <OwnerBookingsSection bookings={bookings} />
     </div>

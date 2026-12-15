@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { fmt } from "../utils/helpers";
 import api from "../api/axiosInstance";
+import { comingSoon } from "../utils/comingSoon";
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function useToast() {
@@ -307,7 +308,7 @@ function OrderSummary({ invoice }) {
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0110 0v4" />
           </svg>
-          256-bit SSL encrypted · PCI DSS compliant
+          Demo payment: no money is taken
         </div>
       </div>
 
@@ -689,7 +690,7 @@ function NetBankingSection({ bank, setBank, onPay, loading }) {
           lineHeight: 1.6,
         }}
       >
-        Select your bank to continue to the bank's secure payment gateway.
+        Select your bank to continue. This is a demo, so no bank is contacted.
       </p>
       <div
         style={{
@@ -1217,7 +1218,7 @@ export default function PaymentPage() {
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
-            Secure Payment
+            Demo Payment
           </div>
         </div>
         <div
@@ -1244,7 +1245,7 @@ export default function PaymentPage() {
           }}
         >
           <span style={{ fontSize: "0.68rem", color: "var(--d-text3)" }}>
-            Nivaas · Zero brokerage rental platform · support@nivaas.in
+            Nivaas · Zero brokerage rental platform
           </span>
         </div>
       </div>
@@ -1336,12 +1337,13 @@ export default function PaymentPage() {
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0110 0v4" />
           </svg>
-          Secure & Encrypted
+          Demo payment
         </div>
       </div>
 
       {/* Body */}
       <div
+        className="stack-phone"
         style={{
           flex: 1,
           maxWidth: 1000,
@@ -1658,13 +1660,14 @@ export default function PaymentPage() {
         }}
       >
         <span style={{ fontSize: "0.68rem", color: "var(--d-text3)" }}>
-          Nivaas · Zero brokerage rental platform · support@nivaas.in
+          Nivaas · Zero brokerage rental platform
         </span>
         <div style={{ display: "flex", gap: "1rem" }}>
           {["Privacy Policy", "Terms", "Refund Policy"].map((link) => (
             <a
               key={link}
               href="#"
+              onClick={(e) => { e.preventDefault(); comingSoon(link); }}
               style={{
                 fontSize: "0.68rem",
                 color: "var(--d-text3)",

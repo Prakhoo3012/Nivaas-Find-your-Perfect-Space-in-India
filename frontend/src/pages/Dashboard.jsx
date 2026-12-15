@@ -44,7 +44,7 @@ export default function Dashboard() {
   const { user, isTenant, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
+  const [requestedTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
   const [readAt, setReadAt] = useState(getReadAt);
   const [loadError, setLoadError] = useState(false);
   const [userData, setUserData] = useState(null);
@@ -65,16 +65,18 @@ export default function Dashboard() {
     }
   };
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await getDashboardData();
+  const load = () =>
+    getDashboardData()
+      .then((res) => {
         setUserData(res.data.data);
-      } catch (err) {
+        setLoadError(false);
+      })
+      .catch((err) => {
         console.error("Failed to load dashboard:", err);
         setLoadError(true);
-      }
-    };
+      });
+
+  useEffect(() => {
     load();
   }, []);
 
@@ -101,15 +103,18 @@ export default function Dashboard() {
       badge: (userData?.allReq ?? []).filter((r) => r.status === "pending")
         .length,
     },
+    { id: "wishlist", label: "Wishlist", icon: "❤️", badge: wishlist.length },
     { id: "earnings", label: "Earnings", icon: "💰" },
     { id: "billing", label: "Billing", icon: "🧾" },
     { id: "settings", label: "Settings", icon: "⚙️" },
   ];
 
   const nav = isTenant ? tenantNav : ownerNav;
+  const activeTab = nav.some((n) => n.id === requestedTab) ? requestedTab : "overview";
 
   return (
     <div
+      className="dash-shell"
       style={{
         display: "flex",
         minHeight: "100vh",
@@ -176,7 +181,7 @@ export default function Dashboard() {
           }
         />
 
-        <div style={{ flex: 1, padding: "1.75rem", overflowY: "auto" }}>
+        <div className="dash-body" style={{ flex: 1, padding: "1.75rem", overflowY: "auto" }}>
           {loadError && (
             <p style={{ color: "#e07070", fontSize: "0.85rem", marginBottom: "1rem" }}>
               Could not load your dashboard. Check your connection and refresh.
@@ -197,7 +202,7 @@ export default function Dashboard() {
             <TenantBookingsTab bookings={userData?.allBookings ?? []} />
           )}
 
-          {isTenant && activeTab === "wishlist" && (
+          {activeTab === "wishlist" && (
             <TenantWishlistTab
               wishlist={wishlist}
               onRemove={removeFromWishlist}
@@ -218,6 +223,7 @@ export default function Dashboard() {
           {/* ── OWNER VIEWS ──────────────────────────────────── */}
           {!isTenant && activeTab === "overview" && (
             <OwnerOverview
+              onListingDeleted={load}
               listings={userData?.allListings ?? []}
               requests={userData?.allReq ?? []}
               bookings={userData?.allBookings ?? []}
@@ -225,7 +231,7 @@ export default function Dashboard() {
           )}
 
           {!isTenant && activeTab === "listings" && (
-            <OwnerListingsSection listings={userData?.allListings ?? []} />
+            <OwnerListingsSection listings={userData?.allListings ?? []} onDeleted={load} />
           )}
 
           {!isTenant && activeTab === "requests" && (

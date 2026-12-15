@@ -5,7 +5,7 @@ const MAX_FILES = 20;
 const MAX_MB   = 10;
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
-export default function PhotoUpload({ onFilesChange }) {
+export default function PhotoUpload({ onFilesChange, maxFiles = MAX_FILES }) {
   const [photos, setPhotos]     = useState([]); // {file, url, id}
   const [error, setError]       = useState("");
   const [dragging, setDragging] = useState(false);
@@ -26,13 +26,13 @@ export default function PhotoUpload({ onFilesChange }) {
     }
 
     setPhotos((prev) => {
-      const remaining = MAX_FILES - prev.length;
-      if (toAdd.length > remaining) setError(`Max ${MAX_FILES} photos — keeping first ${remaining}`);
+      const remaining = Math.max(0, maxFiles - prev.length);
+      if (toAdd.length > remaining) setError(`A listing can have ${MAX_FILES} photos, so only ${remaining} of these were added`);
       const next = [...prev, ...toAdd.slice(0, remaining)];
       onFilesChange?.(next.map((p) => p.file)); // lift File[] to parent
       return next;
     });
-  }, [onFilesChange]);
+  }, [onFilesChange, maxFiles]);
 
   const removePhoto = (id) => {
     setPhotos((prev) => {
@@ -52,7 +52,7 @@ export default function PhotoUpload({ onFilesChange }) {
   return (
     <div className="reg-card">
       <h2 className="reg-card-title">Add photos</h2>
-      <p className="reg-card-sub">Properties with 5+ photos get 3× more inquiries</p>
+      <p className="reg-card-sub">Show every room. Clear photos help tenants decide.</p>
 
       <div
         className={`reg-upload-zone${dragging ? " dragging" : ""}`}
@@ -87,7 +87,7 @@ export default function PhotoUpload({ onFilesChange }) {
       {photos.length > 0 && (
         <>
           <p style={{ fontSize: "0.8rem", color: "var(--stone)", marginTop: "0.75rem" }}>
-            {photos.length} / {MAX_FILES} photo{photos.length !== 1 ? "s" : ""} added
+            {photos.length} / {maxFiles} photo{photos.length !== 1 ? "s" : ""} added
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(90px,1fr))", gap: "8px", marginTop: "0.75rem" }}>
             {photos.map((p) => (

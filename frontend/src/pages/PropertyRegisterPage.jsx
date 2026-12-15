@@ -6,6 +6,9 @@ import { useAuth } from "../context/AuthContext";
 import PhotoUpload from "./PhotoUpload";
 import CityStateCombobox from "../components/CityStateCombobox";
 import NearbyPlaces from "../components/NearbyPlaces";
+import StayFields from "../components/StayFields";
+import { stayLabel } from "../utils/stay";
+import { comingSoon } from "../utils/comingSoon";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -55,7 +58,7 @@ const PROPERTY_TYPES = [
   {
     v: "pg",
     icon: "🏠",
-    label: "PG / Hostel",
+    label: "PG",
     desc: "Paying guest accommodation",
   },
   {
@@ -73,8 +76,8 @@ const PROPERTY_TYPES = [
   {
     v: "hostel",
     icon: "🏪",
-    label: "Commercial",
-    desc: "Office or shop space",
+    label: "Hostel",
+    desc: "Shared rooms or dormitory",
   },
 ];
 
@@ -463,9 +466,9 @@ export default function PropertyRegisterPage() {
             </div>
             <h1 className="reg-success-title">Property listed!</h1>
             <p className="reg-success-desc">
-              <strong>"{form.title || "Your listing"}"</strong> has been
-              submitted for review. Our team will verify and publish it within
-              24 hours.
+              <strong>"{form.title || "Your listing"}"</strong> {form.status === "active"
+                ? "is live. Tenants can find it and send you booking requests."
+                : "is saved. Tenants will see it once you set it to Active."}
             </p>
             <div
               style={{
@@ -548,8 +551,7 @@ export default function PropertyRegisterPage() {
             with India
           </h1>
           <p className="reg-desc">
-            Zero brokerage. Instant bookings. Full control. Join 3,000+ owners
-            on Nivaas.
+            Zero brokerage. You choose who books. Full control.
           </p>
         </div>
 
@@ -1014,41 +1016,7 @@ export default function PropertyRegisterPage() {
               >
                 Availability
               </div>
-              <div className="reg-grid-3">
-                <Field label="Available from">
-                  <input
-                    className="reg-input"
-                    type="date"
-                    value={form.availableFrom}
-                    onChange={(e) => set("availableFrom", e.target.value)}
-                  />
-                </Field>
-                <Field label="Minimum stay (months)">
-                  <select
-                    className="reg-input reg-select"
-                    value={form.minimumStay}
-                    onChange={(e) => set("minimumStay", e.target.value)}
-                  >
-                    {["1", "2", "3", "6", "11", "12", "24"].map((m) => (
-                      <option key={m} value={m}>
-                        {m} month{m !== "1" ? "s" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field
-                  label="Maximum stay (months)"
-                  hint="Leave blank for no limit"
-                >
-                  <input
-                    className="reg-input"
-                    type="number"
-                    placeholder="e.g. 24"
-                    value={form.maximumStay}
-                    onChange={(e) => set("maximumStay", e.target.value)}
-                  />
-                </Field>
-              </div>
+              <StayFields form={form} set={set} />
             </div>
           </div>
         )}
@@ -1061,7 +1029,7 @@ export default function PropertyRegisterPage() {
           <div className="reg-card">
             <h2 className="reg-card-title">Review & publish</h2>
             <p className="reg-card-sub">
-              Your listing goes live after a quick verification
+              Your listing goes live as soon as you publish
             </p>
 
             {/* Status selector — ADD THIS */}
@@ -1123,7 +1091,7 @@ export default function PropertyRegisterPage() {
                     ? `${form.amenities.length} selected`
                     : "None",
                 ],
-                ["Min stay", `${form.minimumStay} month(s)`],
+                ["Min stay", stayLabel(form.minimumStay, form.priceType)],
                 [
                   "Status",
                   AVAILABILITY_STATUS_OPTIONS.find((s) => s.v === form.status)
@@ -1172,7 +1140,11 @@ export default function PropertyRegisterPage() {
               }}
             >
               ✅ By publishing, you agree to Nivaas's{" "}
-              <a href="#" style={{ color: "var(--terracotta)" }}>
+              <a
+                href="#"
+                style={{ color: "var(--terracotta)" }}
+                onClick={(e) => { e.preventDefault(); comingSoon("Listing Terms"); }}
+              >
                 Listing Terms
               </a>{" "}
               and confirm the information is accurate.

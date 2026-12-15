@@ -2,6 +2,7 @@
 import { useState, useMemo, useCallback } from "react";
 import api from "../../../api/axiosInstance";
 import { ReceiptModal } from "./ReceiptModal";
+import { comingSoon } from "../../../utils/comingSoon";
 
 // ── API call ──────────────────────────────────────────────────────────────────
 const markRequestPaid = (requestId) =>
@@ -9,31 +10,6 @@ const markRequestPaid = (requestId) =>
 
 // Pending, rejected and cancelled requests are not billable
 const BILLABLE = ["confirmed", "payment_done", "completed"];
-
-// ── Mock payment methods ──────────────────────────────────────────────────────
-const PAYMENT_METHODS = [
-  {
-    id: 1,
-    icon: "📱",
-    name: "PhonePe UPI",
-    detail: "rajesh@okicici",
-    isDefault: true,
-  },
-  {
-    id: 2,
-    icon: "🏦",
-    name: "HDFC Bank",
-    detail: "A/C •••• 4521",
-    isDefault: false,
-  },
-  {
-    id: 3,
-    icon: "💳",
-    name: "ICICI Visa",
-    detail: "•••• •••• •••• 9832",
-    isDefault: false,
-  },
-];
 
 // ── Derive invoices from requests ─────────────────────────────────────────────
 function toInvoices(requests) {
@@ -189,8 +165,9 @@ export function OwnerBillingSection({ allRequests = [] }) {
           gap: "1.25rem",
         }}
       >
-        {/* ── Top row: chart + payment methods ─────────────────────────── */}
+        {/* ── Top row: chart + payout accounts ─────────────────────────── */}
         <div
+          className="stack-phone"
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 300px",
@@ -275,7 +252,7 @@ export function OwnerBillingSection({ allRequests = [] }) {
             </div>
           </div>
 
-          {/* Payment methods */}
+          {/* Payout accounts */}
           <div
             style={{
               ...card,
@@ -285,33 +262,11 @@ export function OwnerBillingSection({ allRequests = [] }) {
               gap: "0.6rem",
             }}
           >
-            {PAYMENT_METHODS.map((pm) => (
-              <div key={pm.id} style={pmRow}>
-                <div style={pmIcon}>{pm.icon}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: "0.82rem",
-                      fontWeight: 600,
-                      color: "#e8dfc8",
-                    }}
-                  >
-                    {pm.name}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "0.7rem",
-                      color: "#5a5040",
-                      marginTop: 1,
-                    }}
-                  >
-                    {pm.detail}
-                  </div>
-                </div>
-                {pm.isDefault && <span style={defaultBadge}>Default</span>}
-              </div>
-            ))}
-            <button style={addMethodBtn}>+ Add bank account or card</button>
+            <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "#e8dfc8" }}>Payout accounts</div>
+            <p style={{ fontSize: "0.76rem", lineHeight: 1.6, color: "#9a8c6e" }}>
+              No account added yet. For now, tenants pay you directly and you mark the booking as paid.
+            </p>
+            <button style={addMethodBtn} onClick={() => comingSoon("Adding a payout account")}>+ Add bank account or card</button>
           </div>
         </div>
 
@@ -583,38 +538,6 @@ const td = {
   padding: "0.85rem 1rem",
   fontSize: "0.81rem",
   color: "#c8bfa8",
-};
-
-const pmRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: "0.65rem",
-  padding: "0.6rem 0.75rem",
-  background: "#1a1610",
-  borderRadius: 10,
-  border: "1px solid #222018",
-};
-
-const pmIcon = {
-  width: 34,
-  height: 34,
-  borderRadius: 8,
-  background: "#252010",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontSize: "1rem",
-  flexShrink: 0,
-};
-
-const defaultBadge = {
-  fontSize: "0.62rem",
-  padding: "0.12rem 0.45rem",
-  border: "1px solid #c9a84c",
-  borderRadius: 20,
-  color: "#c9a84c",
-  fontWeight: 600,
-  flexShrink: 0,
 };
 
 const addMethodBtn = {

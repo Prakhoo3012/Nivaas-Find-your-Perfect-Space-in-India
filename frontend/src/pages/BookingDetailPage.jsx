@@ -996,6 +996,7 @@ export default function BookingDetailPage() {
     >
       {/* ── Topbar ──────────────────────────────────────────── */}
       <div
+        className="booking-topbar"
         style={{
           position: "sticky",
           top: 0,
@@ -1167,6 +1168,7 @@ export default function BookingDetailPage() {
       >
         {loading ? (
           <div
+            className="stack-phone"
             style={{
               display: "grid",
               gridTemplateColumns: "1fr 340px",
@@ -1190,6 +1192,7 @@ export default function BookingDetailPage() {
           </p>
         ) : (
           <div
+            className="stack-phone"
             style={{
               display: "grid",
               gridTemplateColumns: "1fr 340px",
@@ -1473,6 +1476,7 @@ export default function BookingDetailPage() {
 
                   {/* Date strip */}
                   <div
+                    className="booking-dates-row"
                     style={{
                       display: "grid",
                       gridTemplateColumns: "1fr 60px 1fr 1px 120px",
@@ -1773,10 +1777,6 @@ export default function BookingDetailPage() {
                       }
                     />
                     <InfoRow
-                      label="Bedrooms"
-                      value={b.property?.roomInfo?.bedrooms ?? "—"}
-                    />
-                    <InfoRow
                       label="Bathrooms"
                       value={b.property?.roomInfo?.bathrooms ?? "—"}
                     />
@@ -1912,6 +1912,11 @@ export default function BookingDetailPage() {
                     <InfoRow label="Email" value={b.owner.email || "—"} />
                     <InfoRow label="Phone" value={b.owner.phone || "—"} />
                     <button
+                      onClick={() => {
+                        // Opens the tenant's own mail app
+                        const subject = encodeURIComponent(`Booking: ${b.property.title}`);
+                        window.location.href = `mailto:${b.owner.email}?subject=${subject}`;
+                      }}
                       style={{
                         marginTop: "1rem",
                         width: "100%",

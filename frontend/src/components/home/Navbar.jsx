@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { scrollToSection } from "../../utils/helpers";
 
 export default function Navbar({ scrolled }) {
   const navigate = useNavigate();
@@ -39,9 +40,13 @@ export default function Navbar({ scrolled }) {
 
         {/* Links */}
         <div className="nav-links">
-          {["Browse", "Cities", "How it works"].map((l) => (
-            <button key={l} className="nav-link">
-              {l}
+          {[
+            ["Browse", "listings"],
+            ["Cities", "cities"],
+            ["How it works", "how-it-works"],
+          ].map(([label, section]) => (
+            <button key={label} className="nav-link" onClick={() => scrollToSection(section)}>
+              {label}
             </button>
           ))}
         </div>

@@ -4,6 +4,10 @@ import cookieParser from "cookie-parser";
 
 const app = express();
 
+// Behind a host's proxy every visitor seems to share one address, which would
+// make them share one login limit. Set TRUST_PROXY=1 when deploying there.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY));
+
 
 app.use(cors({
     origin: process.env.CORS_ORIGIN,

@@ -117,7 +117,7 @@ export default function PropertyCard({
               /{l.pricing.priceType.replace("per_", "")}
             </span>
           </div>
-          <span className="prop-area">{l.roomInfo.areaSqFt} sqft</span>
+          {l.roomInfo.areaSqFt && <span className="prop-area">{l.roomInfo.areaSqFt} sqft</span>}
         </div>
       </div>
     </Link>

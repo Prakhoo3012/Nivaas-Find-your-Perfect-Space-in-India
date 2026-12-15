@@ -40,6 +40,7 @@ function OwnerSettingsTab({ user }) {
   return (
     <Section title="Account Settings">
       <div
+        className="stack-phone"
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",

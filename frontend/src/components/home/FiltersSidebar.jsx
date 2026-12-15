@@ -1,7 +1,7 @@
 import { AMENITY_FILTERS } from "../../constants";
 import { fmt } from "../../utils/helpers";
 
-export default function FiltersSidebar({ selectedAmenities, setSelectedAmenities, priceMax, setPriceMax }) {
+export default function FiltersSidebar({ selectedAmenities, setSelectedAmenities, amenityCounts, priceMax, setPriceMax, priceLimit }) {
   const toggle = (v) =>
     setSelectedAmenities((a) => a.includes(v) ? a.filter((x) => x !== v) : [...a, v]);
 
@@ -11,14 +11,15 @@ export default function FiltersSidebar({ selectedAmenities, setSelectedAmenities
         <div className="filter-group">
           <div className="filter-group-title">Price (max)</div>
           <input
-            type="range" min="1000" max="30000" step="500"
+            type="range" min="0" max={priceLimit} step="500"
+            aria-label="Maximum price"
             value={priceMax} onChange={(e) => setPriceMax(+e.target.value)}
             className="price-range" style={{ width: "100%" }}
           />
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:"0.72rem", color:"var(--stone)", marginTop:6 }}>
-            <span>₹1k</span>
-            <span style={{ color:"var(--charcoal)", fontWeight:500 }}>{fmt(priceMax)}</span>
-            <span>₹30k</span>
+            <span>₹0</span>
+            <span style={{ color:"var(--charcoal)", fontWeight:500 }}>{priceMax >= priceLimit ? "Any price" : fmt(priceMax)}</span>
+            <span>{fmt(priceLimit)}</span>
           </div>
         </div>
         <div className="filter-group">
@@ -34,7 +35,7 @@ export default function FiltersSidebar({ selectedAmenities, setSelectedAmenities
                 />
                 {a.label}
               </div>
-              <span className="filter-check-count">{a.count}</span>
+              <span className="filter-check-count">{amenityCounts[a.value] ?? 0}</span>
             </label>
           ))}
         </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { allListings, toggleWishlist as saveWishlist } from "../api/listings.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
@@ -12,6 +12,15 @@ import PropertyCard from "../components/home/PropertyCard.jsx";
 import FiltersSidebar from "../components/home/FiltersSidebar.jsx";
 import Pagination from "../components/common/Pagination.jsx";
 import Navbar from "../components/home/Navbar.jsx";
+import { comingSoon } from "../utils/comingSoon.js";
+import { fmt, scrollToSection } from "../utils/helpers.js";
+
+const SORTS = {
+  recommended: null, // newest first, as the API returns them
+  price_asc: (a, b) => a.pricing.basePrice - b.pricing.basePrice,
+  price_desc: (a, b) => b.pricing.basePrice - a.pricing.basePrice,
+  rating: (a, b) => b.ratings.average - a.ratings.average || b.ratings.count - a.ratings.count,
+};
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -23,7 +32,8 @@ export default function HomePage() {
   const [city, setCity] = useState("");
   const [category, setCategory] = useState("all");
   const [selectedAmenities, setSelectedAmenities] = useState([]);
-  const [priceMax, setPriceMax] = useState(30000);
+  const [priceMax, setPriceMax] = useState(Infinity); // no limit until the slider moves
+  const [sort, setSort] = useState("recommended");
   const [page, setPage] = useState(1);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,7 +66,7 @@ export default function HomePage() {
   // reset page on filter change
   useEffect(() => {
     setPage(1);
-  }, [search, city, category, selectedAmenities, priceMax]);
+  }, [search, city, category, selectedAmenities, priceMax, sort]);
 
   const toggleWishlist = async (id) => {
     if (!user) return navigate("/auth");
@@ -69,20 +79,31 @@ export default function HomePage() {
   };
 
   // ── Filter ─────────────────────────────────────────────────────
+  // Slider limit: the highest price on offer, rounded up
+  const priceLimit = Math.ceil(Math.max(1000, ...listings.map((l) => l.pricing.basePrice)) / 1000) * 1000;
+  const query = search.trim().toLowerCase();
+
   const filtered = listings.filter((l) => {
     const matchCity =
       !city || l.location.city.toLowerCase() === city.toLowerCase();
     const matchSearch =
-      !search ||
-      l.title.toLowerCase().includes(search.toLowerCase()) ||
-      l.location.city.toLowerCase().includes(search.toLowerCase());
+      !query ||
+      [l.title, l.location.address, l.location.landmark, l.location.city, l.location.state].some(
+        (text) => text?.toLowerCase().includes(query),
+      );
     const matchCat = category === "all" || l.propertyType === category;
-    const matchPrice = l.pricing.basePrice <= priceMax;
+    const matchPrice = priceMax >= priceLimit || l.pricing.basePrice <= priceMax;
     const matchAmen =
       selectedAmenities.length === 0 ||
       selectedAmenities.every((a) => l.amenities.includes(a));
     return matchCity && matchSearch && matchCat && matchPrice && matchAmen;
   });
+  if (SORTS[sort]) filtered.sort(SORTS[sort]);
+
+  const amenityCounts = {};
+  for (const amenity of listings.flatMap((l) => l.amenities)) {
+    amenityCounts[amenity] = (amenityCounts[amenity] ?? 0) + 1;
+  }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginated = filtered.slice(
@@ -101,6 +122,30 @@ export default function HomePage() {
       return acc;
     }, {}),
   ).sort((a, b) => b.count - a.count); // sabse zyada listings wali city pehle
+  // Every city with a listing can be picked, even one missing from the usual list
+  const cityOptions = [...new Set([...CITIES.map((c) => c.name), ...uniqueCities.map((c) => c.name)])].sort();
+
+  const featured = listings[0];
+  const openCity = (name) => {
+    setCity(name);
+    scrollToSection("listings");
+  };
+
+  // Footer links that work today. The others say "coming soon".
+  const footerActions = {
+    "How it works": () => scrollToSection("how-it-works"),
+    "List your property": () => navigate("/register-property"),
+    "Owner dashboard": () => navigate("/smart-dashboard"),
+  };
+  const footerLink = (label) => (
+    <button
+      key={label}
+      className="h-footer-link"
+      onClick={footerActions[label] ?? (() => comingSoon(label))}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="home-root">
@@ -126,7 +171,7 @@ export default function HomePage() {
               <div>
                 <div className="hero-label">
                   <span />
-                  Zero Brokerage · Verified Listings
+                  Zero Brokerage · Direct from Owners
                 </div>
                 <h1 className="hero-headline">
                   Find your
@@ -136,13 +181,13 @@ export default function HomePage() {
                   space in India
                 </h1>
                 <p className="hero-desc">
-                  From cozy PGs to heritage villas — discover verified,
+                  From cozy PGs to heritage villas — discover
                   brokerage-free stays across India's finest cities.
                 </p>
                 <div className="hero-cta-row">
                   <button
                     className="btn-hero-primary"
-                    onClick={() => navigate("/")}
+                    onClick={() => scrollToSection("listings")}
                   >
                     <svg
                       width="14"
@@ -166,10 +211,10 @@ export default function HomePage() {
                 </div>
                 <div className="hero-trust">
                   {[
-                    "12k+ listings",
-                    "48+ cities",
+                    `${listings.length} listing${listings.length === 1 ? "" : "s"}`,
+                    `${uniqueCities.length} ${uniqueCities.length === 1 ? "city" : "cities"}`,
                     "Zero brokerage",
-                    "Verified owners",
+                    "Direct from owners",
                   ].map((t, i, a) => (
                     <span key={t} className="hero-trust-item">
                       {t}
@@ -179,12 +224,17 @@ export default function HomePage() {
                 </div>
               </div>
               <div className="hero-right">
-                <div className="hero-card-float hcf-main">
+                {featured && (
+                <Link
+                  to={`/properties/get-property/${featured._id}`}
+                  className="hero-card-float hcf-main"
+                  style={{ color: "inherit", textDecoration: "none" }}
+                >
                   <div className="hcf-img">
-                    {filtered[0]?.images?.length > 0 ? (
+                    {featured.images?.length > 0 ? (
                       <img
-                        src={filtered[0].images[0].url}
-                        alt={filtered[0].title}
+                        src={featured.images[0].url}
+                        alt={featured.title}
                         style={{
                           width: "100%",
                           height: "100%",
@@ -209,33 +259,34 @@ export default function HomePage() {
                       strokeWidth="1.2"
                       style={{
                         display:
-                          filtered[0]?.images?.length > 0 ? "none" : "block",
+                          featured.images?.length > 0 ? "none" : "block",
                       }}
                     >
                       <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
                     </svg>
 
-                    <div className="hcf-tag">{filtered[0]?.propertyType}</div>
+                    <div className="hcf-tag">{featured.propertyType}</div>
                   </div>
-                  <div className="hcf-title">{filtered[0]?.title}</div>
+                  <div className="hcf-title">{featured.title}</div>
                   <div className="hcf-loc">
-                    📍{filtered[0]?.location?.city},{" "}
-                    {filtered[0]?.location?.state}
+                    📍{featured.location?.city},{" "}
+                    {featured.location?.state}
                   </div>
                   <div className="hcf-price-row">
                     <span className="hcf-price">
-                      ₹ {filtered[0]?.pricing?.basePrice}/
-                      {filtered[0]?.pricing.priceType.replace("per_", "")}
+                      {fmt(featured.pricing.basePrice)}/
+                      {featured.pricing.priceType.replace("per_", "")}
                     </span>
                     <span
                       style={{ fontSize: "0.7rem", color: "var(--terracotta)" }}
                     >
-                      ★ 5.0
+                      {featured.ratings.count > 0 ? `★ ${featured.ratings.average}` : "New"}
                     </span>
                   </div>
-                </div>
+                </Link>
+                )}
                 <div className="hero-card-float hcf-stat">
-                  <div className="hcf-stat-num">12k+</div>
+                  <div className="hcf-stat-num">{listings.length}</div>
                   <div className="hcf-stat-label">Active listings</div>
                 </div>
                 <div className="hero-card-float hcf-badge">
@@ -253,9 +304,9 @@ export default function HomePage() {
                       </svg>
                     </div>
                     <div>
-                      <div className="hcf-badge-title">Verified Owner</div>
+                      <div className="hcf-badge-title">Zero brokerage</div>
                       <div className="hcf-badge-sub">
-                        Identity & docs confirmed
+                        Deal directly with owners
                       </div>
                     </div>
                   </div>
@@ -285,9 +336,9 @@ export default function HomePage() {
                     onChange={(e) => setCity(e.target.value)}
                   >
                     <option value="">All cities</option>
-                    {CITIES.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
+                    {cityOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
                       </option>
                     ))}
                   </select>
@@ -306,7 +357,7 @@ export default function HomePage() {
                     ))}
                   </select>
                 </div>
-                <button className="search-btn">
+                <button className="search-btn" onClick={() => scrollToSection("listings")}>
                   <svg
                     width="14"
                     height="14"
@@ -336,18 +387,18 @@ export default function HomePage() {
           </div>
 
           {/* ── Cities Strip ─────────────────────────────────── */}
-          <section className="cities-section">
+          <section className="cities-section" id="cities">
             <div className="cities-inner">
               <h2 className="section-heading">Browse by city</h2>
               <p className="section-subheading">
-                Explore verified listings in India's top destinations
+                Every city with a place to stay right now
               </p>
               <div className="cities-grid">
                 {uniqueCities.map((c) => (
                   <div
                     key={c.name}
                     className="city-card"
-                    onClick={() => setCity(c.name)}
+                    onClick={() => openCity(c.name)}
                   >
                     <div className="city-icon">{c.icon}</div>
                     <div className="city-name">{c.name}</div>
@@ -363,7 +414,7 @@ export default function HomePage() {
           {/* ── Listings ─────────────────────────────────────── */}
           <div
             id="listings"
-            style={{ background: "var(--warm-white)", padding: "2.5rem 4rem" }}
+            className="listings-section"
           >
             <div style={{ maxWidth: 1200, margin: "0 auto" }}>
               <div className="listings-header">
@@ -372,15 +423,20 @@ export default function HomePage() {
                     {city ? `Stays in ${city}` : "Featured stays"}
                   </div>
                   <div className="listings-subtitle">
-                    {filtered.length} properties found
+                    {filtered.length} {filtered.length === 1 ? "property" : "properties"} found
                   </div>
                 </div>
                 <div className="listings-controls">
-                  <select className="sort-select">
-                    <option>Sort: Recommended</option>
-                    <option>Price: Low to high</option>
-                    <option>Price: High to low</option>
-                    <option>Top rated</option>
+                  <select
+                    className="sort-select"
+                    aria-label="Sort listings"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="recommended">Sort: Recommended</option>
+                    <option value="price_asc">Price: Low to high</option>
+                    <option value="price_desc">Price: High to low</option>
+                    <option value="rating">Top rated</option>
                   </select>
                 </div>
               </div>
@@ -389,7 +445,9 @@ export default function HomePage() {
                 <FiltersSidebar
                   selectedAmenities={selectedAmenities}
                   setSelectedAmenities={setSelectedAmenities}
-                  priceMax={priceMax}
+                  amenityCounts={amenityCounts}
+                  priceLimit={priceLimit}
+                  priceMax={Math.min(priceMax, priceLimit)}
                   setPriceMax={setPriceMax}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -418,7 +476,7 @@ export default function HomePage() {
                           setCity("");
                           setCategory("all");
                           setSelectedAmenities([]);
-                          setPriceMax(30000);
+                          setPriceMax(Infinity);
                         }}
                       >
                         Clear all filters
@@ -450,7 +508,7 @@ export default function HomePage() {
           </div>
 
           {/* ── How it works ─────────────────────────────────── */}
-          <section className="hiw-section">
+          <section className="hiw-section" id="how-it-works">
             <div className="hiw-inner">
               <h2 className="hiw-title">Simple as it gets</h2>
               <p className="hiw-subtitle">
@@ -461,17 +519,17 @@ export default function HomePage() {
                   {
                     num: "01",
                     title: "Search your city",
-                    desc: "Browse verified listings by city, type, and budget. Filter by amenities, furnishing, and more.",
+                    desc: "Browse listings by city, type, and budget. Filter by amenities, furnishing, and more.",
                   },
                   {
                     num: "02",
-                    title: "Visit or request a tour",
-                    desc: "Schedule a visit or send a booking request directly to the owner. No middlemen involved.",
+                    title: "Send a request",
+                    desc: "Pick your dates and send a booking request directly to the owner. No middlemen involved.",
                   },
                   {
                     num: "03",
                     title: "Move in with confidence",
-                    desc: "Owner confirms, payment is secured, and you get your keys. It's that simple.",
+                    desc: "The owner confirms, you pay, and you get your keys. It's that simple.",
                   },
                 ].map((s) => (
                   <div className="hiw-step" key={s.num}>
@@ -504,26 +562,16 @@ export default function HomePage() {
                   <div className="h-footer-brand-name">Nivaas</div>
                   <p className="h-footer-brand-desc">
                     Your trusted home rental platform across India. Zero
-                    brokerage, verified listings, instant bookings.
+                    brokerage, and you deal directly with owners.
                   </p>
                 </div>
                 <div>
                   <div className="h-footer-col-title">Company</div>
-                  {["About us", "How it works", "Careers", "Press"].map((l) => (
-                    <a key={l} className="h-footer-link">
-                      {l}
-                    </a>
-                  ))}
+                  {["About us", "How it works", "Careers", "Press"].map(footerLink)}
                 </div>
                 <div>
                   <div className="h-footer-col-title">For owners</div>
-                  {["List your property", "Owner dashboard", "Pricing"].map(
-                    (l) => (
-                      <a key={l} className="h-footer-link">
-                        {l}
-                      </a>
-                    ),
-                  )}
+                  {["List your property", "Owner dashboard", "Pricing"].map(footerLink)}
                 </div>
                 <div>
                   <div className="h-footer-col-title">Support</div>
@@ -532,15 +580,11 @@ export default function HomePage() {
                     "Contact us",
                     "Privacy policy",
                     "Terms of service",
-                  ].map((l) => (
-                    <a key={l} className="h-footer-link">
-                      {l}
-                    </a>
-                  ))}
+                  ].map(footerLink)}
                 </div>
               </div>
               <div className="h-footer-bottom">
-                <span>© 2025 Nivaas. All rights reserved.</span>
+                <span>© {new Date().getFullYear()} Nivaas. All rights reserved.</span>
                 <span>Made with care in India 🇮🇳</span>
               </div>
             </div>

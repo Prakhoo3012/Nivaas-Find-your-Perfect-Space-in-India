@@ -8,6 +8,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
 
   return (
     <aside
+      className="dash-sidebar"
       style={{
         width: "var(--sidebar-w)",
         background: "var(--d-bg2)",
@@ -23,6 +24,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
     >
       {/* Brand */}
       <div
+        className="dash-brand"
         onClick={() => navigate("/")}
         style={{
           display: "flex",
@@ -72,6 +74,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
 
       {/* User pill */}
       <div
+        className="dash-user"
         style={{
           margin: "1rem 0.875rem",
           background: "var(--d-bg3)",
@@ -136,7 +139,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
       </div>
 
       {/* Nav */}
-      <nav style={{ flex: 1, padding: "0 0.875rem" }}>
+      <nav className="dash-nav" style={{ flex: 1, padding: "0 0.875rem" }}>
         <div
           style={{
             fontSize: "0.62rem",
@@ -202,6 +205,7 @@ function Sidebar({ user, nav, activeTab, setActiveTab, logout }) {
 
       {/* Footer */}
       <div
+        className="dash-logout"
         style={{ padding: "0.875rem", borderTop: "1px solid var(--d-border)" }}
       >
         <button

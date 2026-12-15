@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CITIES } from "../constants";
 import api from "../api/axiosInstance";
+import { updateListingPhotos } from "../api/listings";
+import ListingPhotos from "../components/ListingPhotos";
+import StayFields from "../components/StayFields";
 
 // ─── Same constants as RegisterPage ──────────────────────────────────────────
 
@@ -32,10 +35,10 @@ const AMENITY_OPTIONS = [
 const PROPERTY_TYPES = [
   { v: "flat",   icon: "🏢", label: "Flat / Apartment",    desc: "A self-contained unit" },
   { v: "room",   icon: "🛏️", label: "Single room",         desc: "A private room" },
-  { v: "pg",     icon: "🏠", label: "PG / Hostel",         desc: "Paying guest accommodation" },
+  { v: "pg",     icon: "🏠", label: "PG",                  desc: "Paying guest accommodation" },
   { v: "house",  icon: "🏡", label: "Independent house",   desc: "Full house or bungalow" },
   { v: "villa",  icon: "🏰", label: "Villa / Farmhouse",   desc: "Premium or luxury property" },
-  { v: "hostel", icon: "🏪", label: "Commercial",          desc: "Office or shop space" },
+  { v: "hostel", icon: "🏪", label: "Hostel",              desc: "Shared rooms or dormitory" },
 ];
 
 const FURNISHING_OPTIONS = [
@@ -56,7 +59,11 @@ const AVAILABILITY_STATUS_OPTIONS = [
   { v: "rented",   icon: "🔑", label: "Rented",   desc: "Currently occupied" },
 ];
 
-const TABS = ["Basic Info", "Details", "Furnishing & Rules", "Pricing", "Availability & Status"];
+const TABS = ["Basic Info", "Details", "Furnishing & Rules", "Pricing", "Photos", "Availability & Status"];
+const PHOTOS_TAB = 4;
+
+// The tab each validated field is on, so a save with errors opens the right one
+const ERROR_TABS = { basePrice: 3, maximumStay: 5 };
 
 // ─── Reusable components ──────────────────────────────────────────────────────
 
@@ -191,6 +198,9 @@ export default function PropertyEditPage() {
   const [toasts, setToasts]         = useState([]);
   const [addRule, setAddRule]       = useState("");
   const [originalTitle, setOriginalTitle] = useState("");
+  const [savedPhotos, setSavedPhotos] = useState([]); // as stored on the server
+  const [photos, setPhotos] = useState([]);           // the ones to keep, in order
+  const [newFiles, setNewFiles] = useState([]);
 
   const [form, setForm] = useState({
     propertyType: "flat",
@@ -222,6 +232,8 @@ export default function PropertyEditPage() {
         const res = await api.get(`/properties/get-property/${id}`);
         const p = res.data.data || res.data;
         setOriginalTitle(p.title || "");
+        setSavedPhotos(p.images || []);
+        setPhotos(p.images || []);
 
         // Flatten API response into form shape
         setForm({
@@ -314,8 +326,9 @@ export default function PropertyEditPage() {
     if (!form.description.trim()) e.description = "Description is required";
     if (!form.state) e.state = "State is required";
     if (!/^\d{6}$/.test(form.pincode)) e.pincode = "Enter a 6-digit pincode";
+    if (form.maximumStay && Number(form.maximumStay) < Number(form.minimumStay)) e.maximumStay = "Too short";
     setErrors(e);
-    return Object.keys(e).length === 0;
+    return e;
   };
 
   // ── Build payload ────────────────────────────────────────────────
@@ -379,14 +392,31 @@ export default function PropertyEditPage() {
 
   // ── Final save ────────────────────────────────────────────────────
   const handleSaveAll = async () => {
-    if (!validate()) {
+    const [firstError] = Object.keys(validate());
+    if (firstError) {
       addToast("Please fix the errors before saving.", "error");
-      setActiveTab(0);
+      setActiveTab(ERROR_TABS[firstError] ?? 0);
+      return;
+    }
+    if (photos.length + newFiles.length === 0) {
+      addToast("A listing needs at least one photo.", "error");
+      setActiveTab(PHOTOS_TAB);
       return;
     }
     setSaving(true);
     try {
       await api.patch(`/properties/update-property-info/${id}`, buildPayload());
+      const keep = photos.map((p) => p._id);
+      if (newFiles.length > 0 || keep.join() !== savedPhotos.map((p) => p._id).join()) {
+        try {
+          await updateListingPhotos(id, keep, newFiles);
+        } catch (err) {
+          const reason = err.response?.data?.message || "Please try again.";
+          addToast(`Details saved, but the photos were not: ${reason}`, "error");
+          setActiveTab(PHOTOS_TAB);
+          return;
+        }
+      }
       addToast("Listing updated successfully! ✓");
       setTimeout(() => navigate("/smart-dashboard"), 1500);
     } catch (err) {
@@ -451,7 +481,7 @@ export default function PropertyEditPage() {
             {originalTitle || "Your listing"}
           </h1>
           <p className="reg-desc">
-            Changes save instantly to your listing. Use the tabs to jump between sections.
+            Use the tabs to jump between sections. Nothing changes until you press Save.
           </p>
         </div>
 
@@ -573,7 +603,7 @@ export default function PropertyEditPage() {
                 Nearby places <span style={{ fontWeight: 400, fontSize: "0.75rem", color: "var(--stone)", marginLeft: "0.5rem" }}>(optional)</span>
               </div>
               {form.nearbyPlaces.map((place, i) => (
-                <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "0.5rem", marginBottom: "0.6rem", alignItems: "center" }}>
+                <div key={i} className="nearby-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "0.5rem", marginBottom: "0.6rem", alignItems: "center" }}>
                   <input className="reg-input" placeholder="Name e.g. Ajmer Road Metro" value={place.name} onChange={(e) => updateNearbyPlace(i, "name", e.target.value)} />
                   <select className="reg-input reg-select" value={place.type} onChange={(e) => updateNearbyPlace(i, "type", e.target.value)}>
                     {NEARBY_PLACE_TYPES.map((t) => <option key={t.v} value={t.v}>{t.icon} {t.label}</option>)}
@@ -737,8 +767,13 @@ export default function PropertyEditPage() {
           </div>
         )}
 
-        {/* ── TAB 4 — Availability & Status ─────────────────────── */}
-        {activeTab === 4 && (
+        {/* ── TAB 4 — Photos. Stays mounted so chosen files survive a tab change ── */}
+        <div hidden={activeTab !== PHOTOS_TAB}>
+          <ListingPhotos photos={photos} setPhotos={setPhotos} onNewFiles={setNewFiles} />
+        </div>
+
+        {/* ── TAB 5 — Availability & Status ─────────────────────── */}
+        {activeTab === 5 && (
           <div className="reg-card">
             <h2 className="reg-card-title">Availability & status</h2>
             <p className="reg-card-sub">Control who sees your listing and when</p>
@@ -748,21 +783,7 @@ export default function PropertyEditPage() {
               <RadioCardGrid options={AVAILABILITY_STATUS_OPTIONS} value={form.status} onChange={(v) => set("status", v)} cols={3} />
             </div>
 
-            <div className="reg-grid-3">
-              <Field label="Available from">
-                <input className="reg-input" type="date" value={form.availableFrom} onChange={(e) => set("availableFrom", e.target.value)} />
-              </Field>
-              <Field label="Minimum stay (months)">
-                <select className="reg-input reg-select" value={form.minimumStay} onChange={(e) => set("minimumStay", e.target.value)}>
-                  {["1","2","3","6","11","12","24"].map((m) => (
-                    <option key={m} value={m}>{m} month{m !== "1" ? "s" : ""}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Maximum stay (months)" hint="Leave blank for no limit">
-                <input className="reg-input" type="number" placeholder="e.g. 24" value={form.maximumStay} onChange={(e) => set("maximumStay", e.target.value)} />
-              </Field>
-            </div>
+            <StayFields form={form} set={set} />
 
             {/* Summary card */}
             <div className="reg-summary" style={{ marginTop: "1.5rem" }}>

@@ -191,7 +191,7 @@ const dashboardInfo = asyncHandler(async (req, res) => {
     .populate("tenant", CONTACT_USER_FIELDS)
     .sort({ createdAt: -1 });
 
-  const allListings = await Property.find({ owner: req.user._id }).sort({
+  const allListings = await Property.find({ owner: req.user._id, status: { $ne: "deleted" } }).sort({
     createdAt: -1,
   });
 
@@ -284,6 +284,23 @@ const updateProfile = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, user, "Profile updated successfully"));
 });
 
+const updateAvatar = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new ApiError(400, "Please choose a photo");
+  }
+  const avatar = await uploadOnCloudinary(req.file.path);
+  if (!avatar) {
+    throw new ApiError(502, "Photo upload failed, please try again");
+  }
+
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    { avatar: avatar.secure_url },
+    { returnDocument: "after" },
+  );
+  return res.status(200).json(new ApiResponse(200, user, "Photo updated"));
+});
+
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body ?? {};
   if (!isFilled(currentPassword) || !isFilled(newPassword)) {
@@ -308,7 +325,7 @@ const toggleWishlist = asyncHandler(async (req, res) => {
   const { propertyId } = req.params;
   const saved = req.user.wishlist.some((id) => id.equals(propertyId));
 
-  if (!saved && !(await Property.exists({ _id: propertyId }))) {
+  if (!saved && !(await Property.exists({ _id: propertyId, status: { $ne: "deleted" } }))) {
     throw new ApiError(404, "Property not found");
   }
 
@@ -330,6 +347,7 @@ export {
   dashboardInfo,
   refreshAccessToken,
   updateProfile,
+  updateAvatar,
   changePassword,
   toggleWishlist,
 };
