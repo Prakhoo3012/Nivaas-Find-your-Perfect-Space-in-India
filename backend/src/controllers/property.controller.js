@@ -9,8 +9,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { getBookedRanges, HOLDING_STATUSES, withPropertyLock } from "../utils/availability.js";
 import { todayInIndia } from "../utils/dates.js";
 import { MAX_IMAGES } from "../middlewares/multer.middleware.js";
-import { uploadMultipleOnCloudinary } from "../utils/clodinaryMultipleFiles.js";
-import { deleteFromCloudinary } from "../utils/cloudinaryDeleteM_Files.js";
+import { deleteFromCloudinary, uploadMultipleOnCloudinary } from "../utils/cloudinary.js";
 import geocoder from "../utils/geocoder.js";
 import { toReviewJSON } from "./review.controller.js";
 

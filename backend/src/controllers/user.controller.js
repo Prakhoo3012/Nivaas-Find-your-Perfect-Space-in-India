@@ -11,7 +11,7 @@ import jwt from "jsonwebtoken";
 // Also stops objects such as {"$ne": null} from reaching a database query
 const isFilled = (value) => typeof value === "string" && value.trim() !== "";
 
-const generateAcessAndRefreshTokens = async (userId) => {
+const generateAccessAndRefreshTokens = async (userId) => {
   try {
     const user = await User.findById(userId);
     const accessToken = user.generateAccessToken();
@@ -30,7 +30,6 @@ const generateAcessAndRefreshTokens = async (userId) => {
 };
 
 const userRegister = asyncHandler(async (req, res) => {
-  // console.log(req.body);
   const { username, password, fullName, email, phone, role } = req.body ?? {};
   if (
     ![username, password, fullName, email].every(isFilled)
@@ -47,7 +46,7 @@ const userRegister = asyncHandler(async (req, res) => {
     );
   }
 
-  // Cheking if user already exists or not
+  // Checking if user already exists or not
   const existedUser = await User.findOne({
     $or: [{ username: username.trim() }, { email: email.trim() }],
   });
@@ -56,7 +55,6 @@ const userRegister = asyncHandler(async (req, res) => {
   }
 
   // Profile Pic
-  // console.log(req.files);
   let avatarLocalPath;
   if (
     req.files &&
@@ -121,7 +119,7 @@ const loginUser = asyncHandler(async (req, res) => {
     throw new ApiError(401, "Invalid user credentials");
   }
 
-  const { accessToken, refreshToken } = await generateAcessAndRefreshTokens(
+  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(
     user._id,
   );
 
@@ -238,7 +236,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
     };
 
     const { accessToken, refreshToken: newRefreshToken } =
-      await generateAcessAndRefreshTokens(user._id);
+      await generateAccessAndRefreshTokens(user._id);
 
     return res
       .status(200)

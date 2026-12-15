@@ -1,7 +1,7 @@
 import { fmt } from "../../../utils/helpers";
 import { StatCard } from "../StatCard";
-import { OwnerBookingsSection } from "./OwnerBookingSection";
-import { OwnerListingsSection } from "./OwnerListingSection";
+import { OwnerBookingsSection } from "./OwnerBookingsSection";
+import { OwnerListingsSection } from "./OwnerListingsSection";
 import { OwnerRequestsSection } from "./OwnerRequestsSection";
 
 function OwnerOverview({ listings, requests, bookings, onListingDeleted }) {

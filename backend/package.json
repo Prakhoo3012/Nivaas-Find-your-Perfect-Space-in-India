@@ -8,7 +8,7 @@
   "license": "ISC",
   "author": "Prakhar Kulshrestha",
   "type": "module",
-  "main": "index.js",
+  "main": "src/index.js",
   "scripts": {
     "start": "node -r dotenv/config src/index.js",
     "dev": "nodemon -r dotenv/config src/index.js",
@@ -27,7 +27,9 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.3.1",
     "multer": "^2.1.1",
-    "node-geocoder": "^4.4.1",
+    "node-geocoder": "^4.4.1"
+  },
+  "devDependencies": {
     "nodemon": "^3.1.14"
   }
 }

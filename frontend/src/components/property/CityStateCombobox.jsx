@@ -1,6 +1,6 @@
 // src/components/CityStateCombobox.jsx
 import { useState, useRef, useEffect } from "react";
-import IN_STATES from "../data/indiaStates.json"; // [{ name, cities: [] }]
+import IN_STATES from "../../data/indiaStates.json"; // [{ name, cities: [] }]
 
 const ALL_CITIES = [...new Set(IN_STATES.flatMap((s) => s.cities))].sort();
 

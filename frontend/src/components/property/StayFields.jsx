@@ -1,4 +1,4 @@
-import { stayLabel, stayUnit } from "../utils/stay";
+import { stayLabel, stayUnit } from "../../utils/stay";
 
 const CHOICES = {
   month: [1, 2, 3, 6, 11, 12, 24],

@@ -3,8 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { CITIES } from "../constants";
 import api from "../api/axiosInstance";
 import { updateListingPhotos } from "../api/listings";
-import ListingPhotos from "../components/ListingPhotos";
-import StayFields from "../components/StayFields";
+import ListingPhotos from "../components/property/ListingPhotos";
+import StayFields from "../components/property/StayFields";
 
 // ─── Same constants as RegisterPage ──────────────────────────────────────────
 

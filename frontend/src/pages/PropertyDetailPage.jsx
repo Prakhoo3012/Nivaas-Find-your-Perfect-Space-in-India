@@ -5,7 +5,7 @@ import { fmt, fmtDate } from "../utils/helpers";
 import { AMENITY_DETAIL_LABELS } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
-import PhotoGallery from "../components/PropertyDetailsPage/PhotoGallery";
+import PhotoGallery from "../components/property/PhotoGallery";
 import { checkStay, stayLabel } from "../utils/stay";
 import { comingSoon } from "../utils/comingSoon";
 

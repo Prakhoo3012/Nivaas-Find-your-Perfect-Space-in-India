@@ -3,23 +3,23 @@ import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getDashboardData, toggleWishlist } from "../api/listings";
 import { bookingNotifications, getReadAt, markAllRead } from "../utils/notifications";
-import { Avatar } from "../components/Dashboard/Avatar";
-import { Sidebar } from "../components/Dashboard/Sidebar";
-import { Section } from "../components/Dashboard/Section";
-import { Topbar } from "../components/Dashboard/Topbar";
-import { TenantOverview } from "../components/Dashboard/TenantViews/TenantOverview";
-import { TenantBookingsTab } from "../components/Dashboard/TenantViews/TenantBookingsTab";
-import { TenantWishlistTab } from "../components/Dashboard/TenantViews/TenantWishlistTab";
-import { TenantNotificationsTab } from "../components/Dashboard/TenantViews/TenantNotificationsTab";
-import { OwnerSettingsTab } from "../components/Dashboard/OwnerViews/OwnerSettings";
-import { OwnerOverview } from "../components/Dashboard/OwnerViews/OwnerOverview";
-import { OwnerListingsSection } from "../components/Dashboard/OwnerViews/OwnerListingSection";
-import { OwnerRequestsSection } from "../components/Dashboard/OwnerViews/OwnerRequestsSection";
-import { EmptyState } from "../components/Dashboard/EmptyState";
-import { OwnerBookingsSection } from "../components/Dashboard/OwnerViews/OwnerBookingSection";
-import { RoleBanner } from "../components/Dashboard/RoleBanner";
-import { OwnerBillingSection } from "../components/Dashboard/OwnerViews/OwnerBillingSection";
-import { OwnerEarningsSection } from "../components/Dashboard/OwnerViews/OwnerEarningsSection";
+import { Avatar } from "../components/dashboard/Avatar";
+import { Sidebar } from "../components/dashboard/Sidebar";
+import { Section } from "../components/dashboard/Section";
+import { Topbar } from "../components/dashboard/Topbar";
+import { TenantOverview } from "../components/dashboard/tenant/TenantOverview";
+import { TenantBookingsTab } from "../components/dashboard/tenant/TenantBookingsTab";
+import { TenantWishlistTab } from "../components/dashboard/tenant/TenantWishlistTab";
+import { TenantNotificationsTab } from "../components/dashboard/tenant/TenantNotificationsTab";
+import { SettingsTab } from "../components/dashboard/SettingsTab";
+import { OwnerOverview } from "../components/dashboard/owner/OwnerOverview";
+import { OwnerListingsSection } from "../components/dashboard/owner/OwnerListingsSection";
+import { OwnerRequestsSection } from "../components/dashboard/owner/OwnerRequestsSection";
+import { EmptyState } from "../components/dashboard/EmptyState";
+import { OwnerBookingsSection } from "../components/dashboard/owner/OwnerBookingsSection";
+import { RoleBanner } from "../components/dashboard/RoleBanner";
+import { OwnerBillingSection } from "../components/dashboard/owner/OwnerBillingSection";
+import { OwnerEarningsSection } from "../components/dashboard/owner/OwnerEarningsSection";
 
 // ─── Shared primitives ────────────────────────────────────────────────────────
 function Icon({ d, size = 16 }) {
@@ -217,7 +217,7 @@ export default function Dashboard() {
           )}
 
           {isTenant && activeTab === "settings" && (
-            <OwnerSettingsTab user={user} />
+            <SettingsTab user={user} />
           )}
 
           {/* ── OWNER VIEWS ──────────────────────────────────── */}
@@ -247,7 +247,7 @@ export default function Dashboard() {
           )}
 
           {!isTenant && activeTab === "settings" && (
-            <OwnerSettingsTab user={user} />
+            <SettingsTab user={user} />
           )}
 
           {!isTenant && activeTab === "billing" && (

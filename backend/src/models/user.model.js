@@ -1,4 +1,4 @@
-import mongoose, { Schema } from "mongoose";
+import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { USER_ROLE } from "../constants.js";
@@ -130,16 +130,3 @@ userSchema.methods.generateRefreshToken = function() {
 
 export const User = mongoose.model("User", userSchema);
 
-
-
-/*
-export const isOwner = (req, res, next) => {
-  if (req.user.role !== "owner") {
-    return res.status(403).json({ message: "Only owners can perform this action" });
-  }
-  next();
-};
-
-// usage in route
-router.post("/create", protect, isOwner, createProperty);
-*/

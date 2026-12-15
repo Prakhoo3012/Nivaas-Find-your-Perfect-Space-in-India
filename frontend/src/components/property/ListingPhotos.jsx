@@ -1,4 +1,4 @@
-import PhotoUpload from "../pages/PhotoUpload";
+import PhotoUpload from "./PhotoUpload";
 
 const MAX_PHOTOS = 20;
 

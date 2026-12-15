@@ -5,7 +5,7 @@ const options = {
   httpAdapter: "https",
   formatter: null,
   headers: {
-    "User-Agent": "room-rental-app" // 🔥 REQUIRED
+    "User-Agent": "room-rental-app" // OpenStreetMap rejects requests without one
   }
 };
 

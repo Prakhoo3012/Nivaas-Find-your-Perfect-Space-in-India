@@ -2,7 +2,7 @@ import crypto from "crypto";
 import multer from "multer";
 import { ApiError } from "../utils/ApiError.js";
 
-// Keep in step with MAX_FILES and MAX_MB in frontend/src/pages/PhotoUpload.jsx
+// Keep in step with MAX_FILES and MAX_MB in frontend/src/components/property/PhotoUpload.jsx
 export const MAX_IMAGES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 

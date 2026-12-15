@@ -16,9 +16,4 @@ router.route("/update-property-images/:id").patch(verifyJWT, upload.array("image
 router.route("/delete-property/:id").delete(verifyJWT, deleteProperty);
 router.route("/my-listings").get(verifyJWT, getMyListings);
 
-
-/*
-router.patch("/rooms/:id", verifyJWT, updateRoom); 
-router.delete("/rooms/:id", verifyJWT, deleteRoom);
-*/
 export default router

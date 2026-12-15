@@ -3,10 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { CITIES } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
-import PhotoUpload from "./PhotoUpload";
-import CityStateCombobox from "../components/CityStateCombobox";
-import NearbyPlaces from "../components/NearbyPlaces";
-import StayFields from "../components/StayFields";
+import PhotoUpload from "../components/property/PhotoUpload";
+import CityStateCombobox from "../components/property/CityStateCombobox";
+import NearbyPlaces from "../components/property/NearbyPlaces";
+import StayFields from "../components/property/StayFields";
 import { stayLabel } from "../utils/stay";
 import { comingSoon } from "../utils/comingSoon";
 

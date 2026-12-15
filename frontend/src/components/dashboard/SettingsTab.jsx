@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useAuth } from "../../../context/AuthContext";
-import api from "../../../api/axiosInstance";
-import { Section } from "../Section";
+import { useAuth } from "../../context/AuthContext";
+import api from "../../api/axiosInstance";
+import { Section } from "./Section";
 
-function OwnerSettingsTab({ user }) {
+function SettingsTab({ user }) {
   const { updateUser } = useAuth();
   const [form, setForm] = useState({
     fullName: user.fullName || "",
@@ -122,4 +122,4 @@ function OwnerSettingsTab({ user }) {
   );
 }
 
-export {OwnerSettingsTab}
+export {SettingsTab}
