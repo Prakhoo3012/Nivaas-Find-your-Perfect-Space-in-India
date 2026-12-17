@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { fmtDate } from "../utils/helpers";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
+import { useLiveEvent } from "../hooks/useLiveEvent";
 import Toast from "../components/common/Toast";
 import { SkeletonCard } from "../components/booking/primitives";
 import BookingTopbar from "../components/booking/BookingTopbar";
@@ -21,7 +22,7 @@ import {
   ReviewForm,
   SubmittedReview,
 } from "../components/booking/BookingReview";
-import MessageOwnerButton from "../components/booking/MessageOwnerButton";
+import MessageButton from "../components/booking/MessageButton";
 
 // How long the stay is, in the unit it is priced in
 function stayLength({ checkIn, checkOut, bookingType, priceBreakdown }) {
@@ -79,6 +80,17 @@ export default function BookingDetailPage() {
       cancelled = true;
     };
   }, [id]);
+
+  // The other person changed this booking, or the connection came back
+  const refresh = () =>
+    api
+      .get(`booking/get-booking/${id}`)
+      .then((res) => setBooking((b) => (b?._id === res.data.data._id ? res.data.data : b)))
+      .catch((err) => console.error("Failed to refresh booking:", err));
+  useLiveEvent("notification", (n) => {
+    if (n.booking === id) refresh();
+  });
+  useLiveEvent("connect", refresh);
 
   useEffect(() => {
     if (!booking) return;
@@ -295,7 +307,9 @@ export default function BookingDetailPage() {
                   person={booking.tenant}
                   role="Tenant"
                   accent="terracotta"
-                />
+                >
+                  {booking.property && <MessageButton booking={booking} isOwner />}
+                </ContactCard>
               )}
               {isTenant && booking.property?.owner && (
                 <ContactCard
@@ -304,7 +318,7 @@ export default function BookingDetailPage() {
                   role="Property owner"
                   accent="gold"
                 >
-                  <MessageOwnerButton booking={booking} />
+                  <MessageButton booking={booking} />
                 </ContactCard>
               )}
 

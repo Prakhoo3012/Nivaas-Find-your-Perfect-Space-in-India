@@ -8,6 +8,7 @@ import "./styles/responsive.css";
 
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import ComingSoonToast from "./components/common/ComingSoonToast";
+import LiveToasts from "./components/common/LiveToasts";
 import HomePage from "./pages/HomePage";
 
 // Other pages load on demand to keep the first visit fast
@@ -116,6 +117,7 @@ export default function App() {
       </Routes>
       </Suspense>
       <ComingSoonToast />
+      <LiveToasts />
     </BrowserRouter>
   );
 }

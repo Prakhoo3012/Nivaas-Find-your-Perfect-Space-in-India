@@ -7,6 +7,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { assertDatesFree, assertStayAllowed, withPropertyLock } from "../utils/availability.js";
 import { DAYS_PER_MONTH, MS_PER_DAY, toDay, todayInIndia } from "../utils/dates.js";
+import { notifyBooking } from "../utils/notify.js";
 import { toReviewJSON } from "./review.controller.js";
 
 const createBooking = asyncHandler(async(req, res) => {
@@ -65,6 +66,7 @@ const createBooking = asyncHandler(async(req, res) => {
         },
         specialRequests
     })
+    await notifyBooking(booking, "requested", req.user);
 
     return res
     .status(201)
@@ -177,6 +179,8 @@ const updateStatus = asyncHandler(async(req, res) => {
     }
 
     await booking.save();
+    // Without a status, this was the owner recording a payment
+    await notifyBooking(booking, status || "payment_done", req.user);
 
     return res.status(200).json(
         new ApiResponse(200, { _id: booking._id, status: booking.status, paymentStatus: booking.paymentStatus }, "Status Updated")

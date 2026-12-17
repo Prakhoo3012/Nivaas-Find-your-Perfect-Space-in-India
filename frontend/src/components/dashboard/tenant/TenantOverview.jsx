@@ -2,12 +2,11 @@ import { fmt, fmtDate } from "../../../utils/helpers";
 import { Section } from "../Section";
 import { StatCard } from "../StatCard";
 import { StatusPill } from "../StatusPill";
-import { NotifRow } from "./NotifRow";
+import { NotifRow } from "../NotifRow";
 import { TenantBookingRow } from "./TenantBookingRow";
 
-function TenantOverview({ bookings, wishlist, notifications, setTab }) {
+function TenantOverview({ bookings, wishlist, notifications, unreadCount, onOpenNotification, setTab }) {
   const active = bookings.find((b) => ["confirmed", "payment_done"].includes(b.status));
-  const unreadCount = notifications.filter((n) => n.unread).length;
 
   return (
     <div>
@@ -147,7 +146,7 @@ function TenantOverview({ bookings, wishlist, notifications, setTab }) {
 
       <Section
         title="Recent activity"
-        badge={notifications.filter((n) => n.unread).length}
+        badge={unreadCount}
         action={
           <button
             onClick={() => setTab("notifications")}
@@ -164,7 +163,7 @@ function TenantOverview({ bookings, wishlist, notifications, setTab }) {
         }
       >
         {notifications.slice(0, 3).map((n) => (
-          <NotifRow key={n._id} notif={n} />
+          <NotifRow key={n._id} notif={n} onOpen={onOpenNotification} />
         ))}
       </Section>
     </div>

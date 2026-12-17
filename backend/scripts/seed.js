@@ -1,9 +1,10 @@
 // Example data for local development.
 //   npm run seed          add the demo accounts and listings
-//   npm run seed:remove   remove them, along with their bookings and reviews
+//   npm run seed:remove   remove them, along with their bookings, reviews and chats
 import mongoose from "mongoose";
 import { connectDB } from "../src/db/index.js";
 import Booking from "../src/models/booking.model.js";
+import { Notification } from "../src/models/notification.model.js";
 import Property from "../src/models/property.model.js";
 import Review from "../src/models/review.model.js";
 import { User } from "../src/models/user.model.js";
@@ -187,7 +188,16 @@ const remove = async () => {
   const properties = await Property.find({ owner: { $in: users } }).distinct("_id");
   const linked = { $or: [{ property: { $in: properties } }, { tenant: { $in: users } }] };
   await Review.deleteMany(linked);
+  const bookings = await Booking.find(linked).distinct("_id");
+  await Notification.deleteMany({ booking: { $in: bookings } });
   await Booking.deleteMany(linked);
+
+  // Chats belong to the realtime app, so there is no model for them here
+  const { db } = mongoose.connection;
+  const chats = (await db.collection("conversations").find(linked).toArray()).map((c) => c._id);
+  await db.collection("messages").deleteMany({ conversation: { $in: chats } });
+  await db.collection("conversations").deleteMany({ _id: { $in: chats } });
+
   await User.updateMany({}, { $pull: { wishlist: { $in: properties } } });
   await Property.deleteMany({ _id: { $in: properties } });
   await User.deleteMany({ _id: { $in: users } });

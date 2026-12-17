@@ -11,6 +11,7 @@ import { todayInIndia } from "../utils/dates.js";
 import { MAX_IMAGES } from "../middlewares/multer.middleware.js";
 import { deleteFromCloudinary, uploadMultipleOnCloudinary } from "../utils/cloudinary.js";
 import geocoder from "../utils/geocoder.js";
+import { notifyBooking } from "../utils/notify.js";
 import { toReviewJSON } from "./review.controller.js";
 
 const isBlank = (value) => value === undefined || value === null || String(value).trim() === "";
@@ -243,7 +244,9 @@ const deleteProperty = asyncHandler(async(req, res) => {
         }
         await Property.updateOne({ _id }, { $set: { status: "deleted" } });
     });
-    await Booking.updateMany({ property: _id, status: "pending" }, { $set: { status: "rejected" } });
+    const requests = await Booking.find({ property: _id, status: "pending" });
+    await Booking.updateMany({ _id: { $in: requests }, status: "pending" }, { $set: { status: "rejected" } });
+    await Promise.all(requests.map((booking) => notifyBooking(booking, "rejected", req.user)));
     await User.updateMany({ wishlist: _id }, { $pull: { wishlist: _id } });
 
     return res.status(200).json(new ApiResponse(200, { _id }, "Listing deleted"))

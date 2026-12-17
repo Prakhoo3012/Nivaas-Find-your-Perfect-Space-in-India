@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getDashboardData, toggleWishlist } from "../api/listings";
-import { bookingNotifications, getReadAt, markAllRead } from "../utils/notifications";
+import { useRealtime } from "../context/RealtimeContext";
+import { useLiveEvent } from "../hooks/useLiveEvent";
+import MessagesTab from "../components/chat/MessagesTab";
 import { Avatar } from "../components/dashboard/Avatar";
 import { Sidebar } from "../components/dashboard/Sidebar";
 import { Section } from "../components/dashboard/Section";
@@ -10,7 +12,7 @@ import { Topbar } from "../components/dashboard/Topbar";
 import { TenantOverview } from "../components/dashboard/tenant/TenantOverview";
 import { TenantBookingsTab } from "../components/dashboard/tenant/TenantBookingsTab";
 import { TenantWishlistTab } from "../components/dashboard/tenant/TenantWishlistTab";
-import { TenantNotificationsTab } from "../components/dashboard/tenant/TenantNotificationsTab";
+import { NotificationsTab } from "../components/dashboard/NotificationsTab";
 import { SettingsTab } from "../components/dashboard/SettingsTab";
 import { OwnerOverview } from "../components/dashboard/owner/OwnerOverview";
 import { OwnerListingsSection } from "../components/dashboard/owner/OwnerListingsSection";
@@ -43,14 +45,14 @@ export default function Dashboard() {
   // ── Auth context — single source of truth for user ───────────────────────
   const { user, isTenant, logout, updateUser } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [requestedTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
-  const [readAt, setReadAt] = useState(getReadAt);
+  const { notifications, unreadNotifications, markRead, markAllRead, unreadMessages } = useRealtime();
+  // The open tab lives in the address, so links and the back button work
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setActiveTab = (tab) => setSearchParams({ tab });
   const [loadError, setLoadError] = useState(false);
   const [userData, setUserData] = useState(null);
 
   const wishlist = userData?.wishlist ?? [];
-  const notifs = bookingNotifications(userData?.allBookings ?? [], readAt);
 
   const removeFromWishlist = async (id) => {
     try {
@@ -65,30 +67,47 @@ export default function Dashboard() {
     }
   };
 
-  const load = () =>
-    getDashboardData()
+  const latestLoad = useRef(0);
+  const load = useCallback(() => {
+    const request = ++latestLoad.current;
+    return getDashboardData()
       .then((res) => {
+        // A slower, older answer must not replace a newer one
+        if (request !== latestLoad.current) return;
         setUserData(res.data.data);
         setLoadError(false);
       })
       .catch((err) => {
         console.error("Failed to load dashboard:", err);
-        setLoadError(true);
+        if (request === latestLoad.current) setLoadError(true);
       });
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+
+  // Keep bookings and requests up to date without a refresh
+  useLiveEvent("notification", load);
+  useLiveEvent("connect", load);
+
+  const openNotification = (n) => {
+    markRead(n._id);
+    navigate(`/booking/get-booking/${n.booking}`);
+  };
 
   // ProtectedRoute already handles loading + redirect, so user is always defined here
-  const unread = notifs.filter((n) => n.unread).length;
+  const liveNav = [
+    { id: "messages", label: "Messages", icon: "💬", badge: unreadMessages },
+    { id: "notifications", label: "Notifications", icon: "🔔", badge: unreadNotifications },
+  ];
 
   // ── Nav configs per role ──────────────────────────────────────────────────
   const tenantNav = [
     { id: "overview", label: "Overview", icon: "⊞" },
     { id: "bookings", label: "My Bookings", icon: "📋" },
     { id: "wishlist", label: "Wishlist", icon: "❤️", badge: wishlist.length },
-    { id: "notifications", label: "Notifications", icon: "🔔", badge: unread },
+    ...liveNav,
     { id: "settings", label: "Settings", icon: "⚙️" },
   ];
 
@@ -103,6 +122,7 @@ export default function Dashboard() {
       badge: (userData?.allReq ?? []).filter((r) => r.status === "pending")
         .length,
     },
+    ...liveNav,
     { id: "wishlist", label: "Wishlist", icon: "❤️", badge: wishlist.length },
     { id: "earnings", label: "Earnings", icon: "💰" },
     { id: "billing", label: "Billing", icon: "🧾" },
@@ -110,6 +130,7 @@ export default function Dashboard() {
   ];
 
   const nav = isTenant ? tenantNav : ownerNav;
+  const requestedTab = searchParams.get("tab");
   const activeTab = nav.some((n) => n.id === requestedTab) ? requestedTab : "overview";
 
   return (
@@ -193,7 +214,9 @@ export default function Dashboard() {
             <TenantOverview
               bookings={userData?.allBookings ?? []}
               wishlist={wishlist}
-              notifications={notifs}
+              notifications={notifications}
+              unreadCount={unreadNotifications}
+              onOpenNotification={openNotification}
               setTab={setActiveTab}
             />
           )}
@@ -209,12 +232,17 @@ export default function Dashboard() {
             />
           )}
 
-          {isTenant && activeTab === "notifications" && (
-            <TenantNotificationsTab
-              notifications={notifs}
-              onMarkAll={() => setReadAt(markAllRead())}
+          {activeTab === "notifications" && (
+            <NotificationsTab
+              notifications={notifications}
+              unread={unreadNotifications}
+              accent={isTenant ? "var(--terracotta)" : "var(--gold)"}
+              onOpen={openNotification}
+              onMarkAll={markAllRead}
             />
           )}
+
+          {activeTab === "messages" && <MessagesTab />}
 
           {isTenant && activeTab === "settings" && (
             <SettingsTab user={user} />
@@ -223,7 +251,7 @@ export default function Dashboard() {
           {/* ── OWNER VIEWS ──────────────────────────────────── */}
           {!isTenant && activeTab === "overview" && (
             <OwnerOverview
-              onListingDeleted={load}
+              onChanged={load}
               listings={userData?.allListings ?? []}
               requests={userData?.allReq ?? []}
               bookings={userData?.allBookings ?? []}
@@ -235,7 +263,7 @@ export default function Dashboard() {
           )}
 
           {!isTenant && activeTab === "requests" && (
-            <OwnerRequestsSection allRequests={userData?.allReq ?? []} />
+            <OwnerRequestsSection allRequests={userData?.allReq ?? []} onChanged={load} />
           )}
 
           {!isTenant && activeTab === "earnings" && (

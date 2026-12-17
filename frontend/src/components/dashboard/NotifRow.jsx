@@ -1,23 +1,28 @@
-function NotifRow({ notif: n }) {
+import { timeAgo } from "../../utils/helpers";
+
+function NotifRow({ notif: n, onOpen }) {
   const icons = {
     booking: "📅",
     payment: "💳",
-    message: "💬",
-    alert: "⚠️",
-    system: "ℹ️",
   };
   return (
-    <div
+    <button
+      onClick={() => onOpen(n)}
       style={{
         display: "flex",
+        width: "100%",
         gap: "0.75rem",
         padding: "0.75rem 0",
+        border: "none",
         borderBottom: "1px solid var(--d-border)",
-        background: n.unread ? "rgba(192,90,40,0.04)" : "transparent",
-        borderRadius: n.unread ? 6 : 0,
+        fontFamily: "inherit",
+        textAlign: "left",
+        cursor: "pointer",
+        background: !n.read ? "rgba(192,90,40,0.04)" : "transparent",
+        borderRadius: !n.read ? 6 : 0,
       }}
     >
-      {n.unread && (
+      {!n.read && (
         <div
           style={{
             width: 6,
@@ -68,16 +73,16 @@ function NotifRow({ notif: n }) {
               flexShrink: 0,
             }}
           >
-            {n.time}
+            {timeAgo(n.createdAt)}
           </span>
         </div>
         <div
           style={{ fontSize: "0.75rem", color: "var(--d-text3)", marginTop: 2 }}
         >
-          {n.desc}
+          {n.body}
         </div>
       </div>
-    </div>
+    </button>
   );
 }
 

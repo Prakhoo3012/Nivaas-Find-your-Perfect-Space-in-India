@@ -11,7 +11,7 @@ import { SmBtn } from "../SmBtn";
 import { StatusPill } from "../StatusPill";
 import { EmptyState } from "../EmptyState";
 
-function OwnerRequestsSection({ allRequests }) {
+function OwnerRequestsSection({ allRequests, onChanged }) {
   const navigate = useNavigate();
   const [requests, setRequests] = useState(allRequests);
   const [filter, setFilter] = useState("all");
@@ -40,6 +40,7 @@ function OwnerRequestsSection({ allRequests }) {
       setRequests((prev) =>
         prev.map((r) => (r._id === id ? { ...r, status: action } : r)),
       );
+      onChanged();
       addToast(
         action === "confirmed" ? "Booking accepted!" : "Booking rejected.",
         action === "confirmed" ? "success" : "error",

@@ -1,13 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getListingById, toggleWishlist } from "../api/listings";
-import { fmt, fmtDate } from "../utils/helpers";
+import { chatLink, fmt, fmtDate } from "../utils/helpers";
 import { AMENITY_DETAIL_LABELS } from "../constants";
 import api from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
 import PhotoGallery from "../components/property/PhotoGallery";
 import { checkStay, stayLabel } from "../utils/stay";
-import { comingSoon } from "../utils/comingSoon";
 import { useToasts } from "../hooks/useToasts";
 import ToastList from "../components/common/ToastList";
 
@@ -481,7 +480,14 @@ export default function PropertyDetailPage() {
                     </div>
                   ))}
                 </div>
-                <button className="contact-owner-btn" onClick={() => comingSoon("Messaging owners")}>Message owner</button>
+                {user?._id !== listing.owner._id && (
+                  <button
+                    className="contact-owner-btn"
+                    onClick={() => navigate(user ? chatLink(listing._id) : "/auth")}
+                  >
+                    Message owner
+                  </button>
+                )}
               </div>
               <div className="section-divider" />
             </>

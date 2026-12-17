@@ -1,13 +1,14 @@
-export default function MessageOwnerButton({ booking }) {
-  // Opens the tenant's own mail app
-  const openMail = () => {
-    const subject = encodeURIComponent(`Booking: ${booking.property.title}`);
-    window.location.href = `mailto:${booking.owner.email}?subject=${subject}`;
-  };
+import { useNavigate } from "react-router-dom";
+import { chatLink } from "../../utils/helpers";
+
+// Opens the chat about this booking's listing with the other person
+export default function MessageButton({ booking, isOwner }) {
+  const navigate = useNavigate();
+  const link = chatLink(booking.property._id, isOwner ? booking.tenant._id : null);
 
   return (
     <button
-      onClick={openMail}
+      onClick={() => navigate(link)}
       style={{
         marginTop: "1rem",
         width: "100%",
@@ -36,7 +37,7 @@ export default function MessageOwnerButton({ booking }) {
       >
         <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
       </svg>
-      Message owner
+      {isOwner ? "Message tenant" : "Message owner"}
     </button>
   );
 }

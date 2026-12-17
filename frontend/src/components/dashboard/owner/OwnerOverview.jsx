@@ -4,7 +4,7 @@ import { OwnerBookingsSection } from "./OwnerBookingsSection";
 import { OwnerListingsSection } from "./OwnerListingsSection";
 import { OwnerRequestsSection } from "./OwnerRequestsSection";
 
-function OwnerOverview({ listings, requests, bookings, onListingDeleted }) {
+function OwnerOverview({ listings, requests, bookings, onChanged }) {
   const confirmed = Object.values(requests || {}).filter((r) => r.status === "confirmed" || r.status === "payment_done").length;
   const revenue = Object.values(requests || {})
     .filter(b => ["payment_done", "completed"].includes(b.status))
@@ -65,8 +65,8 @@ function OwnerOverview({ listings, requests, bookings, onListingDeleted }) {
           accent="var(--gold)"
         />
       </div>
-      <OwnerListingsSection listings={listings} onDeleted={onListingDeleted} />
-      <OwnerRequestsSection allRequests={requests} />
+      <OwnerListingsSection listings={listings} onDeleted={onChanged} />
+      <OwnerRequestsSection allRequests={requests} onChanged={onChanged} />
       <OwnerBookingsSection bookings={bookings} />
     </div>
   );
